@@ -27,6 +27,15 @@ window.LIB_V2_KERST = [
     ]
   },
   {
+    "title": "White Christmas",
+    "artist": "Elvis Presley",
+    "year": 1957,
+    "spotifyUri": "spotify:track:6CylKS9y5AJtrE9K2vgGnK",
+    "genres": [
+      "kerst"
+    ]
+  },
+  {
     "title": "Rockin' Around the Christmas Tree",
     "artist": "Brenda Lee",
     "year": 1958,
@@ -153,10 +162,10 @@ window.LIB_V2_KERST = [
     ]
   },
   {
-    "title": "Rudolph the Red-Nosed Reindeer",
-    "artist": "The Temptations",
+    "title": "Santa Claus Is Coming To Town",
+    "artist": "The Jackson 5",
     "year": 1970,
-    "spotifyUri": "",
+    "spotifyUri": "spotify:track:6UtMqJpaqnGYitxvK84gZp",
     "genres": [
       "kerst"
     ]
@@ -210,15 +219,6 @@ window.LIB_V2_KERST = [
     "title": "Lonely This Christmas",
     "artist": "Mud",
     "year": 1974,
-    "spotifyUri": "",
-    "genres": [
-      "kerst"
-    ]
-  },
-  {
-    "title": "I Believe in Father Christmas",
-    "artist": "Greg Lake",
-    "year": 1975,
     "spotifyUri": "",
     "genres": [
       "kerst"
@@ -282,15 +282,6 @@ window.LIB_V2_KERST = [
     "title": "Wonderful Christmastime",
     "artist": "Paul McCartney",
     "year": 1979,
-    "spotifyUri": "",
-    "genres": [
-      "kerst"
-    ]
-  },
-  {
-    "title": "December Will Be Magic Again",
-    "artist": "Kate Bush",
-    "year": 1980,
     "spotifyUri": "",
     "genres": [
       "kerst"
@@ -495,6 +486,15 @@ window.LIB_V2_KERST = [
     ]
   },
   {
+    "title": "Carol of the Bells",
+    "artist": "John Williams",
+    "year": 1990,
+    "spotifyUri": "spotify:track:4tHqQMWSqmL6YjXwsqthDI",
+    "genres": [
+      "kerst"
+    ]
+  },
+  {
     "title": "De Kerstezel",
     "artist": "Kinderen voor Kinderen",
     "year": 1990,
@@ -522,15 +522,6 @@ window.LIB_V2_KERST = [
     ]
   },
   {
-    "title": "Christmas Through Your Eyes",
-    "artist": "Gloria Estefan",
-    "year": 1992,
-    "spotifyUri": "",
-    "genres": [
-      "kerst"
-    ]
-  },
-  {
     "title": "I Wish Everyday Could Be Like Christmas",
     "artist": "Bon Jovi",
     "year": 1992,
@@ -544,6 +535,15 @@ window.LIB_V2_KERST = [
     "artist": "Mariah Carey",
     "year": 1994,
     "spotifyUri": "",
+    "genres": [
+      "kerst"
+    ]
+  },
+  {
+    "title": "Christmas (Baby Please Come Home)",
+    "artist": "Mariah Carey",
+    "year": 1994,
+    "spotifyUri": "spotify:track:3PIDciSFdrQxSQSihim3hN",
     "genres": [
       "kerst"
     ]
@@ -738,6 +738,15 @@ window.LIB_V2_KERST = [
     ]
   },
   {
+    "title": "Holly Jolly Christmas",
+    "artist": "Michael Bublé",
+    "year": 2011,
+    "spotifyUri": "spotify:track:6tjituizSxwSmBB5vtgHZE",
+    "genres": [
+      "kerst"
+    ]
+  },
+  {
     "title": "It's Beginning to Look a Lot Like Christmas",
     "artist": "Michael Bublé",
     "year": 2011,
@@ -749,15 +758,6 @@ window.LIB_V2_KERST = [
   {
     "title": "Mistletoe",
     "artist": "Justin Bieber",
-    "year": 2011,
-    "spotifyUri": "",
-    "genres": [
-      "kerst"
-    ]
-  },
-  {
-    "title": "You're All I Want for Christmas",
-    "artist": "Caro Emerald & Brook Benton",
     "year": 2011,
     "spotifyUri": "",
     "genres": [
@@ -801,10 +801,10 @@ window.LIB_V2_KERST = [
     ]
   },
   {
-    "title": "Christmas Days",
-    "artist": "Armin van Buuren & Josh Cumbee",
+    "title": "Candy Cane Lane",
+    "artist": "Sia",
     "year": 2017,
-    "spotifyUri": "",
+    "spotifyUri": "spotify:track:1Y6LWFQlZn2CpITEACN5rA",
     "genres": [
       "kerst"
     ]
@@ -831,15 +831,6 @@ window.LIB_V2_KERST = [
     "title": "You Make It Feel Like Christmas",
     "artist": "Gwen Stefani & Blake Shelton",
     "year": 2017,
-    "spotifyUri": "",
-    "genres": [
-      "kerst"
-    ]
-  },
-  {
-    "title": "Bring Me Love",
-    "artist": "John Legend",
-    "year": 2018,
     "spotifyUri": "",
     "genres": [
       "kerst"
@@ -886,6 +877,15 @@ window.LIB_V2_KERST = [
     "artist": "Ed Sheeran & Elton John",
     "year": 2021,
     "spotifyUri": "",
+    "genres": [
+      "kerst"
+    ]
+  },
+  {
+    "title": "Santa, Can’t You Hear Me",
+    "artist": "Kelly Clarkson & Ariana Grande",
+    "year": 2021,
+    "spotifyUri": "spotify:track:2O3MQ6H3gjrIWDcpeTrikT",
     "genres": [
       "kerst"
     ]
