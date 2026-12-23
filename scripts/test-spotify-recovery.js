@@ -262,6 +262,46 @@ async function suite(files) {
     equal(api.availableCount(["kerst"]),1,"Christmas count incorrect");
     equal(api.poolForGenres(["rock","kerst"]).length,2,"explicit mix count incorrect");
   });
+  await test("Top 2000 shares existing global history with other genres in both directions",async()=>{
+    const shared={...makeTrack("shared","rock"),genres:["rock","top2000"]};
+    const onlyTop=makeTrack("onlytop","top2000"),onlyRock=makeTrack("onlyrock","rock");
+    const sharedCatalog=[shared,onlyTop,onlyRock,christmas];
+    for(const [playedVia,nextGenre,newTrack] of [["rock","top2000",onlyTop],["top2000","rock",onlyRock]]){
+      const first=session({selected:[playedVia],catalog:[shared,christmas]});await flush();
+      await first.$("#startPlayback").fire();await flush();
+      equal(first.calls[0],shared.spotifyUri,"shared recording not played");
+      equal(first.played().length,1,"shared recording missing or duplicated in history");
+      equal(first.recent().length,1,"shared recording missing from last 100");
+      await first.$("#revealButton").fire();await flush();
+      equal(first.$("#trackGenres").textContent,"Genres: Rock · Top 2000","shared genres not revealed");
+      const next=session({selected:[nextGenre],catalog:sharedCatalog,history:first.played(),recent:first.recent()});await flush();
+      await next.$("#startPlayback").fire();await flush();
+      equal(next.calls[0],newTrack.spotifyUri,"already played shared recording was selected before a fresh recording");
+      equal(next.played().length,2,"global history count incorrect");
+    }
+    const mixed=session({selected:["rock","top2000"],catalog:[shared,onlyTop,onlyRock]});await flush();
+    await mixed.$("#startPlayback").fire();await flush();
+    await mixed.$("#nextButton").fire();await flush();
+    await mixed.$("#nextButton").fire();await flush();
+    equal(new Set(mixed.calls).size,3,"shared recording counted twice in multi-select");
+    equal(mixed.played().length,3,"multi-select history count incorrect");
+  });
+  await test("Top 2000 home counts share history, include all songs in Alles and deduplicate combined genres",async()=>{
+    const marker="\n  function renderGenres()";
+    const code=files["app.js"].slice(0,files["app.js"].indexOf(marker))+"\n  return {availableCount,poolForGenres};\n})();";
+    const shared={...makeTrack("shared","rock"),genres:["rock","top2000"]};
+    const onlyTop=makeTrack("onlytop","top2000"),onlyRock=makeTrack("onlyrock","rock");
+    const window={TRACKS:[shared,onlyTop,onlyRock,christmas],SpotifyApp:{connectionIssue:()=>""}};
+    const history=store({[historyKey]:JSON.stringify([])});
+    const api=new Function("window","localStorage","return "+code)(window,history);
+    equal(api.availableCount(["top2000"]),2,"wrong Top 2000 starting count");
+    equal(api.availableCount(["alles"]),3,"Top 2000 missing from Alles or Christmas included");
+    equal(api.availableCount(["rock","top2000"]),3,"combined count contains duplicates");
+    history.setItem(historyKey,JSON.stringify([trackHistoryKey(shared)]));
+    equal(api.availableCount(["top2000"]),1,"shared recording still fresh in Top 2000");
+    equal(api.availableCount(["rock"]),1,"shared recording still fresh in Rock");
+    equal(api.availableCount(["alles"]),2,"shared recording counted twice in Alles");
+  });
   await test("Player initialization timeout is recoverable",async()=>{
     const h=session({stall:true});await flush();ok(!h.$("#retryPlayer").hidden,"timeout missing retry");ok(h.$("#startPlayback").disabled,"unready play enabled");ok(h.instances[0].disconnected,"stalled player not disconnected");
     h.unblock();await h.$("#retryPlayer").fire();await flush();ok(!h.$("#startPlayback").disabled,"retry failed");equal(h.instances.length,2,"retry didn't create new player");

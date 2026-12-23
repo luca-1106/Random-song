@@ -11,7 +11,8 @@
     window.LIB_V2_COUNTRY,
     window.LIB_V2_GITAAR,
     window.LIB_V2_BLUES_JAZZ_SWING,
-    window.LIB_V2_KERST
+    window.LIB_V2_KERST,
+    window.LIB_V2_TOP2000
   ];
   const normalize = value => String(value || '')
     .normalize('NFD')
@@ -118,12 +119,14 @@
       const existing = merged.get(key);
       existing.genres = [...new Set([...(existing.genres || []), ...(track.genres || [])])];
       if (!existing.spotifyUri && track.spotifyUri) existing.spotifyUri = track.spotifyUri;
+      if (Number.isInteger(track.top2000Rank)) existing.top2000Rank = track.top2000Rank;
       if ((!existing.year || Number(track.year) < Number(existing.year)) && track.year) existing.year = track.year;
     }
   }
 
   window.TRACKS = [...merged.entries()].map(([key, track]) => ({
     ...track,
-    includeInAll: !track.genres.includes('kerst') && !allExcluded.has(key)
+    // Alle Top 2000-nummers zijn onderdeel van Alles; kerst blijft altijd opt-in.
+    includeInAll: !track.genres.includes('kerst') && (track.genres.includes('top2000') || !allExcluded.has(key))
   }));
 })();

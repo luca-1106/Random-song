@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $ = selector => document.querySelector(selector);
-  const genreNames = { alles: 'Alles (zonder kerst)', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', kerst: 'Kerstmuziek' };
+  const genreNames = { alles: 'Alles (zonder kerst)', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', top2000: 'Top 2000', kerst: 'Kerstmuziek' };
   const legacyGenre = sessionStorage.getItem('muziekmix.session.genre');
   let selectedGenres = [];
   try {
@@ -98,20 +98,21 @@
     });
     return [...new Map(matching.map(track => [key(track), track])).values()];
   };
-  const allGenreKeys = ['pop', 'rock', 'nederlands', 'guilty', 'yachterock', 'soul', 'funkdisco', 'country', 'gitaarmuziek', 'bluesjazzswing', 'kerst'];
+  const allGenreKeys = ['pop', 'rock', 'nederlands', 'guilty', 'yachterock', 'soul', 'funkdisco', 'country', 'gitaarmuziek', 'bluesjazzswing', 'top2000', 'kerst'];
   const eligibleGenreKeys = allGenreKeys.filter(genre => genre !== 'kerst' || christmasSelected);
   const similarGenres = {
-    pop: ['guilty', 'soul', 'funkdisco', 'yachterock', 'gitaarmuziek', 'rock', 'nederlands', 'country', 'bluesjazzswing'],
-    rock: ['gitaarmuziek', 'yachterock', 'bluesjazzswing', 'pop', 'country', 'guilty', 'soul', 'funkdisco', 'nederlands'],
-    nederlands: ['guilty', 'pop', 'gitaarmuziek', 'rock', 'country', 'yachterock', 'soul', 'funkdisco', 'bluesjazzswing'],
-    guilty: ['pop', 'funkdisco', 'nederlands', 'yachterock', 'rock', 'soul', 'gitaarmuziek', 'country', 'bluesjazzswing'],
-    yachterock: ['gitaarmuziek', 'pop', 'rock', 'soul', 'funkdisco', 'bluesjazzswing', 'guilty', 'country', 'nederlands'],
-    soul: ['funkdisco', 'bluesjazzswing', 'pop', 'guilty', 'yachterock', 'gitaarmuziek', 'rock', 'country', 'nederlands'],
-    funkdisco: ['soul', 'pop', 'guilty', 'bluesjazzswing', 'yachterock', 'rock', 'gitaarmuziek', 'country', 'nederlands'],
-    country: ['gitaarmuziek', 'rock', 'yachterock', 'bluesjazzswing', 'pop', 'guilty', 'soul', 'nederlands', 'funkdisco'],
-    gitaarmuziek: ['rock', 'country', 'yachterock', 'pop', 'bluesjazzswing', 'guilty', 'soul', 'nederlands', 'funkdisco'],
-    bluesjazzswing: ['soul', 'rock', 'gitaarmuziek', 'yachterock', 'country', 'funkdisco', 'pop', 'guilty', 'nederlands'],
-    kerst: ['pop', 'soul', 'guilty', 'nederlands', 'bluesjazzswing', 'rock', 'country', 'gitaarmuziek', 'yachterock', 'funkdisco']
+    pop: ['guilty', 'soul', 'funkdisco', 'yachterock', 'gitaarmuziek', 'rock', 'nederlands', 'country', 'bluesjazzswing', 'top2000'],
+    rock: ['gitaarmuziek', 'yachterock', 'bluesjazzswing', 'pop', 'country', 'guilty', 'soul', 'funkdisco', 'nederlands', 'top2000'],
+    nederlands: ['guilty', 'pop', 'gitaarmuziek', 'rock', 'country', 'yachterock', 'soul', 'funkdisco', 'bluesjazzswing', 'top2000'],
+    guilty: ['pop', 'funkdisco', 'nederlands', 'yachterock', 'rock', 'soul', 'gitaarmuziek', 'country', 'bluesjazzswing', 'top2000'],
+    yachterock: ['gitaarmuziek', 'pop', 'rock', 'soul', 'funkdisco', 'bluesjazzswing', 'guilty', 'country', 'nederlands', 'top2000'],
+    soul: ['funkdisco', 'bluesjazzswing', 'pop', 'guilty', 'yachterock', 'gitaarmuziek', 'rock', 'country', 'nederlands', 'top2000'],
+    funkdisco: ['soul', 'pop', 'guilty', 'bluesjazzswing', 'yachterock', 'rock', 'gitaarmuziek', 'country', 'nederlands', 'top2000'],
+    country: ['gitaarmuziek', 'rock', 'yachterock', 'bluesjazzswing', 'pop', 'guilty', 'soul', 'nederlands', 'funkdisco', 'top2000'],
+    gitaarmuziek: ['rock', 'country', 'yachterock', 'pop', 'bluesjazzswing', 'guilty', 'soul', 'nederlands', 'funkdisco', 'top2000'],
+    bluesjazzswing: ['soul', 'rock', 'gitaarmuziek', 'yachterock', 'country', 'funkdisco', 'pop', 'guilty', 'nederlands', 'top2000'],
+    top2000: ['rock', 'pop', 'nederlands', 'gitaarmuziek', 'yachterock', 'guilty', 'country', 'soul', 'bluesjazzswing', 'funkdisco'],
+    kerst: ['pop', 'soul', 'guilty', 'nederlands', 'bluesjazzswing', 'rock', 'country', 'gitaarmuziek', 'yachterock', 'funkdisco', 'top2000']
   };
   const genresOf = track => Array.isArray(track.genres) ? track.genres : [track.genre].filter(Boolean);
   const tracksForGenre = genre => sourceTracks.filter(track => genresOf(track).includes(genre));

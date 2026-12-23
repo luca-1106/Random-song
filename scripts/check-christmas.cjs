@@ -58,7 +58,7 @@ for (const page of pages) {
   for (const [artist,title,year] of requiredRecordings) {
     assert.ok(christmas.some(t=>t.artist===artist && t.title===title && t.year===year), 'Gewenste opname ontbreekt: '+artist+' – '+title);
   }
-  assert.equal(allPool.length,882,'Aantal nummers in Alles gewijzigd');
+  assert.equal(allPool.length,978,'Aantal nummers in Alles gewijzigd');
   assert.equal(all.filter(t=>t.genres.includes('pop')).length,100,'Pop is niet langer volledig');
   const keys=all.map(key).sort().join('\n');
   if(referenceKeys) assert.equal(keys,referenceKeys,'Catalogi van start- en sessiepagina verschillen');
