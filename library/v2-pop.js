@@ -1,8 +1,8 @@
 window.LIB_V2_POP = [
   {
-    "title": "White Christmas",
-    "artist": "Bing Crosby",
-    "year": 1942,
+    "title": "Only You (And You Alone)",
+    "artist": "The Platters",
+    "year": 1955,
     "spotifyUri": "",
     "genres": [
       "pop"

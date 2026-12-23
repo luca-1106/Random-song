@@ -10,7 +10,8 @@
     window.LIB_V2_FUNKDISCO,
     window.LIB_V2_COUNTRY,
     window.LIB_V2_GITAAR,
-    window.LIB_V2_BLUES_JAZZ_SWING
+    window.LIB_V2_BLUES_JAZZ_SWING,
+    window.LIB_V2_KERST
   ];
   const normalize = value => String(value || '')
     .normalize('NFD')
@@ -123,6 +124,6 @@
 
   window.TRACKS = [...merged.entries()].map(([key, track]) => ({
     ...track,
-    includeInAll: !allExcluded.has(key)
+    includeInAll: !track.genres.includes('kerst') && !allExcluded.has(key)
   }));
 })();

@@ -2,7 +2,7 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const tracks = Array.isArray(window.TRACKS) ? window.TRACKS.filter(track => track?.title && track?.artist) : [];
-  const genreNames = { alles: 'Alle genres', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing' };
+  const genreNames = { alles: 'Alles (zonder kerst)', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', kerst: 'Kerstmuziek' };
   const trackKey = track => `${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl');
   const uniqueTracks = list => [...new Map(list.map(track => [trackKey(track), track])).values()];
   const libraryKeys = new Set(uniqueTracks(tracks).map(trackKey));
@@ -45,9 +45,10 @@
   };
   const poolForGenres = genres => {
     const all = genres.includes('alles');
-    const matching = all ? tracks.filter(track => track.includeInAll !== false) : tracks.filter(track => {
+    const matching = tracks.filter(track => {
       const trackGenres = Array.isArray(track.genres) ? track.genres : [track.genre].filter(Boolean);
-      return trackGenres.some(genre => genres.includes(genre));
+      if (trackGenres.includes('kerst') && (all || !genres.includes('kerst'))) return false;
+      return all ? track.includeInAll !== false : trackGenres.some(genre => genres.includes(genre));
     });
     return uniqueTracks(matching);
   };

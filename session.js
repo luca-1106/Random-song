@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $ = selector => document.querySelector(selector);
-  const genreNames = { alles: 'Alle genres', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing' };
+  const genreNames = { alles: 'Alles (zonder kerst)', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', kerst: 'Kerstmuziek' };
   const legacyGenre = sessionStorage.getItem('muziekmix.session.genre');
   let selectedGenres = [];
   try {
@@ -16,7 +16,11 @@
     if (selectedGenres.length === 2) return selectedGenres.map(value => genreNames[value]).join(' + ');
     return `${selectedGenres.length} genres`;
   };
-  const sourceTracks = Array.isArray(window.TRACKS) ? window.TRACKS.filter(track => track?.title && track?.artist) : [];
+  // Kerstmuziek is opt-in. Beperk ook alle globale/fallback-pools, niet alleen de initiële selectie.
+  const christmasSelected = selectedGenres.includes('kerst');
+  const sourceTracks = Array.isArray(window.TRACKS) ? window.TRACKS.filter(track =>
+    track?.title && track?.artist && (christmasSelected || !(track.genres || [track.genre]).includes('kerst'))
+  ) : [];
   const key = track => `${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl');
   const historyStorageKey = 'muziekmix.playedHistory.v1';
   const recentHistoryStorageKey = 'muziekmix.recentPlaybackHistory.v1';
@@ -94,7 +98,8 @@
     });
     return [...new Map(matching.map(track => [key(track), track])).values()];
   };
-  const allGenreKeys = ['pop', 'rock', 'nederlands', 'guilty', 'yachterock', 'soul', 'funkdisco', 'country', 'gitaarmuziek', 'bluesjazzswing'];
+  const allGenreKeys = ['pop', 'rock', 'nederlands', 'guilty', 'yachterock', 'soul', 'funkdisco', 'country', 'gitaarmuziek', 'bluesjazzswing', 'kerst'];
+  const eligibleGenreKeys = allGenreKeys.filter(genre => genre !== 'kerst' || christmasSelected);
   const similarGenres = {
     pop: ['guilty', 'soul', 'funkdisco', 'yachterock', 'gitaarmuziek', 'rock', 'nederlands', 'country', 'bluesjazzswing'],
     rock: ['gitaarmuziek', 'yachterock', 'bluesjazzswing', 'pop', 'country', 'guilty', 'soul', 'funkdisco', 'nederlands'],
@@ -105,7 +110,8 @@
     funkdisco: ['soul', 'pop', 'guilty', 'bluesjazzswing', 'yachterock', 'rock', 'gitaarmuziek', 'country', 'nederlands'],
     country: ['gitaarmuziek', 'rock', 'yachterock', 'bluesjazzswing', 'pop', 'guilty', 'soul', 'nederlands', 'funkdisco'],
     gitaarmuziek: ['rock', 'country', 'yachterock', 'pop', 'bluesjazzswing', 'guilty', 'soul', 'nederlands', 'funkdisco'],
-    bluesjazzswing: ['soul', 'rock', 'gitaarmuziek', 'yachterock', 'country', 'funkdisco', 'pop', 'guilty', 'nederlands']
+    bluesjazzswing: ['soul', 'rock', 'gitaarmuziek', 'yachterock', 'country', 'funkdisco', 'pop', 'guilty', 'nederlands'],
+    kerst: ['pop', 'soul', 'guilty', 'nederlands', 'bluesjazzswing', 'rock', 'country', 'gitaarmuziek', 'yachterock', 'funkdisco']
   };
   const genresOf = track => Array.isArray(track.genres) ? track.genres : [track.genre].filter(Boolean);
   const tracksForGenre = genre => sourceTracks.filter(track => genresOf(track).includes(genre));
@@ -267,7 +273,7 @@
   };
 
   const closestGenreWithFreshTracks = historySet => {
-    const candidates = allGenreKeys
+    const candidates = eligibleGenreKeys
       .filter(genre => !activeGenres.has(genre))
       .map(genre => {
         const freshCount = freshFrom(tracksForGenre(genre), historySet).length;
@@ -326,10 +332,10 @@
     (allowUsed || !used.has(key(track)))
   ));
 
-  const repeatFallbackOrder = () => allGenreKeys
+  const repeatFallbackOrder = () => eligibleGenreKeys
     .filter(genre => !initialGenres.includes(genre))
     .map(genre => {
-      const bases = initialGenres.length ? initialGenres : allGenreKeys;
+      const bases = initialGenres.length ? initialGenres : eligibleGenreKeys;
       const score = bases.reduce((total, base) => {
         const order = similarGenres[base] || [];
         const index = order.indexOf(genre);

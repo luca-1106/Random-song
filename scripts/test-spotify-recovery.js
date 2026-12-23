@@ -149,11 +149,11 @@ async function suite(files) {
     const document={querySelector:s=>elements.get(s)||null,querySelectorAll:()=>[],addEventListener(){},createElement:()=>node("script"),head:{appendChild(){}}};
     return {document,elements,$:s=>{const el=elements.get(s);if(!el)throw Error("Missing element "+s);return el;}};
   }
-  function session({stall=false,genres=["rock"]}={}){
-    const ui=dom(files["session.html"]),localStorage=store(),sessionStorage=store({"muziekmix.session.genres":'["rock"]'});
+  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[]}={}){
+    const ui=dom(files["session.html"]),localStorage=store({[historyKey]:JSON.stringify(history),[recentKey]:JSON.stringify(recent)}),sessionStorage=store({"muziekmix.session.genres":JSON.stringify(selected)});
     let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null;
     const calls=[],instances=[];
-    const tracks=[1,2,3].map(n=>({title:"Song "+n,artist:"Artist",year:2000,genres,spotifyUri:"spotify:track:track"+n}));
+    const tracks=catalog || [1,2,3].map(n=>({title:"Song "+n,artist:"Artist",year:2000,genres,spotifyUri:"spotify:track:track"+n}));
     const window={TRACKS:tracks,location:{replace:u=>redirect=u,assign:u=>redirect=u},SpotifyApp:{hasSession:()=>true,hasRequiredScopes:()=>true,profile:async()=>({id:"user"}),token:async()=>"token",request:async(path,method,body)=>{
       if(path.startsWith("/tracks/"))return {uri:"spotify:track:"+path.split("/").pop(),name:"Song",artists:[{name:"Artist"}],album:{id:"album",images:[]},duration_ms:180000};
       if(path.startsWith("/me/player/play")){
@@ -207,6 +207,60 @@ async function suite(files) {
       equal(label.textContent,expected,"next genre incorrect");ok(!label.hidden,"next genre not revealed");
       ok(!h.elements.has("#spotifyTrackLink"),"obsolete link remains");
     }
+  });
+  const makeTrack=(title,genre,includeInAll=true)=>({title,artist:"Artist",year:2000,genres:[genre],includeInAll,spotifyUri:"spotify:track:"+title});
+  const normal=makeTrack("normal","rock"),other=makeTrack("other","pop",false),christmas=makeTrack("christmas","kerst",false);
+  const catalog=[normal,other,christmas];
+  const trackHistoryKey=t=>`${t.title}\u0000${t.artist}`.toLocaleLowerCase("nl");
+  await test("Alles excludes Christmas during initial selection, expansion and session-repeat fallback",async()=>{
+    for(const history of [[],[normal,other].map(trackHistoryKey)]){
+      const h=session({selected:["alles"],catalog,history});await flush();
+      await h.$("#startPlayback").fire();await flush();
+      equal(h.calls[0],"spotify:track:normal","initial Alles selected wrong track");
+      await h.$("#nextButton").fire();await flush();
+      equal(h.calls[1],"spotify:track:other","expanded/repeat Alles excluded ordinary remainder");
+      await h.$("#nextButton").fire();await flush();
+      equal(h.calls.length,2,"Alles played a third track despite last 100");
+      ok(h.calls.every(uri=>!uri.endsWith(":christmas")),"Christmas leaked through Alles fallback");
+    }
+  });
+  await test("Other genre and repeat fallbacks cannot select Christmas without opt-in",async()=>{
+    for(const history of [[],[normal,other].map(trackHistoryKey)]){
+      const h=session({selected:["rock"],catalog:[normal,other,{...christmas,includeInAll:true}],history});await flush();
+      await h.$("#startPlayback").fire();await flush();
+      equal(h.calls[0],"spotify:track:normal","rock initial track incorrect");
+      await h.$("#nextButton").fire();await flush();
+      equal(h.calls[1],"spotify:track:other","regular genre fallback missing");
+      await h.$("#nextButton").fire();await flush();
+      equal(h.calls.length,2,"unexpected third track");
+    }
+  });
+  await test("Christmas genre is playable, revealed and available in explicit multi-select",async()=>{
+    const h=session({selected:["kerst"],catalog});await flush();
+    await h.$("#startPlayback").fire();await flush();
+    equal(h.calls[0],"spotify:track:christmas","explicit Christmas failed");
+    ok(h.$("#trackGenres").hidden,"Christmas revealed too early");
+    await h.$("#revealButton").fire();await flush();
+    equal(h.$("#trackGenres").textContent,"Genre: Kerstmuziek","Christmas label missing");
+    ok(!h.$("#trackGenres").hidden,"Christmas label hidden on reveal");
+    const mix=session({selected:["rock","kerst"],catalog});await flush();
+    await mix.$("#startPlayback").fire();await flush();
+    await mix.$("#nextButton").fire();await flush();
+    equal(new Set(mix.calls).size,2,"mixed genre repeated");
+    ok(mix.calls.includes("spotify:track:normal")&&mix.calls.includes("spotify:track:christmas"),"explicit mix failed");
+  });
+  await test("Home available counts require explicit Christmas selection",async()=>{
+    // Execute the actual selection and count functions, without connecting Spotify or initializing the DOM.
+    const marker="\n  function renderGenres()";
+    ok(files["app.js"].includes(marker),"app genre selection boundary missing");
+    const code=files["app.js"].slice(0,files["app.js"].indexOf(marker))+"\n  return {availableCount,poolForGenres};\n})();";
+    const mixed={...christmas,genre:"kerst",genres:["kerst","rock"],includeInAll:true};
+    const window={TRACKS:[normal,other,mixed],SpotifyApp:{connectionIssue:()=>""}};
+    const api=new Function("window","localStorage","return "+code)(window,store({[historyKey]:JSON.stringify([trackHistoryKey(normal)])}));
+    equal(api.availableCount(["alles"]),0,"Alles count includes Christmas or excluded tracks");
+    equal(api.availableCount(["rock"]),0,"rock count includes Christmas");
+    equal(api.availableCount(["kerst"]),1,"Christmas count incorrect");
+    equal(api.poolForGenres(["rock","kerst"]).length,2,"explicit mix count incorrect");
   });
   await test("Player initialization timeout is recoverable",async()=>{
     const h=session({stall:true});await flush();ok(!h.$("#retryPlayer").hidden,"timeout missing retry");ok(h.$("#startPlayback").disabled,"unready play enabled");ok(h.instances[0].disconnected,"stalled player not disconnected");

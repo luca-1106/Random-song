@@ -14,11 +14,11 @@
     <section class="genre-picker" aria-label="Kies een muziekgenre"><div class="genre-heading"><span class="eyebrow">KIES JE MUZIEK</span><span id="genreCount" class="genre-count"></span></div><div class="genre-multi">
   <button id="genreToggle" class="genre-select-wrap genre-multi-toggle" type="button" aria-expanded="false" aria-controls="genreMenu">
     <span class="genre-select-icon" aria-hidden="true">♫</span>
-    <span id="genreSelectionText" class="genre-selection-text">Alle genres</span>
+    <span id="genreSelectionText" class="genre-selection-text">Alles (zonder kerst)</span>
     <svg class="genre-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
   </button>
   <div id="genreMenu" class="genre-menu" hidden>
-    <label class="genre-option"><input type="checkbox" value="alles" checked><span class="genre-option-name">Alles — alle genres</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
+    <label class="genre-option"><input type="checkbox" value="alles" checked><span class="genre-option-name">Alles — zonder kerstmuziek</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
     <label class="genre-option"><input type="checkbox" value="pop"><span class="genre-option-name">Pop</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
     <label class="genre-option"><input type="checkbox" value="rock"><span class="genre-option-name">Rock</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
     <label class="genre-option"><input type="checkbox" value="nederlands"><span class="genre-option-name">Nederlandstalig</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
@@ -29,6 +29,7 @@
     <label class="genre-option"><input type="checkbox" value="country"><span class="genre-option-name">Country &amp; Folk</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
     <label class="genre-option"><input type="checkbox" value="gitaarmuziek"><span class="genre-option-name">Gitaarmuziek</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
     <label class="genre-option"><input type="checkbox" value="bluesjazzswing"><span class="genre-option-name">Blues, Jazz &amp; Swing</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
+    <label class="genre-option"><input type="checkbox" value="kerst"><span class="genre-option-name">Kerstmuziek</span><span class="genre-available-count" aria-label="beschikbare nummers"></span></label>
   </div>
 </div></section>
     <section class="start-card"><div class="vinyl small-vinyl" aria-hidden="true"><div class="vinyl-label">♫</div></div><h2>Start een sessie</h2><p>Nummers die nog niet in je historie staan krijgen voorrang binnen je gekozen genres.</p><button id="startSession" class="primary-button full-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14l11-7z"/></svg></span><span>Start sessie</span></button><button id="resetHistory" class="text-button history-reset-button" type="button" hidden>Geef gehele bibliotheek weer vrij</button><p id="historyStatus" class="history-status" aria-live="polite"></p></section>
@@ -160,6 +161,6 @@
       </section>
     </div>
   </dialog>
-  <script src="config.js?v=player-auth-1"></script><script src="tracks.js?v=empty-library-1"></script><script src="library/v2-pop.js?v=library-v2-3"></script><script src="library/v2-rock.js?v=library-v2-3"></script><script src="library/v2-nederlands.js?v=library-v2-3"></script><script src="library/v2-guilty.js?v=library-v2-3"></script><script src="library/v2-yachterock.js?v=library-v2-3"></script><script src="library/v2-soul.js?v=library-v2-3"></script><script src="library/v2-funkdisco.js?v=library-v2-3"></script><script src="library/v2-country.js?v=library-v2-3"></script><script src="library/v2-gitaarmuziek.js?v=library-v2-3"></script><script src="library/v2-bluesjazzswing.js?v=library-v2-3"></script><script src="library/v2-merge.js?v=library-v2-3"></script><script src="spotify.js?v=spotify-stable-2"></script><script src="app.js?v=spotify-stable-1"></script>
+  <script src="config.js?v=player-auth-1"></script><script src="tracks.js?v=empty-library-1"></script><script src="library/v2-pop.js?v=kerst-1"></script><script src="library/v2-rock.js?v=library-v2-3"></script><script src="library/v2-nederlands.js?v=library-v2-3"></script><script src="library/v2-guilty.js?v=library-v2-3"></script><script src="library/v2-yachterock.js?v=library-v2-3"></script><script src="library/v2-soul.js?v=library-v2-3"></script><script src="library/v2-funkdisco.js?v=library-v2-3"></script><script src="library/v2-country.js?v=library-v2-3"></script><script src="library/v2-gitaarmuziek.js?v=library-v2-3"></script><script src="library/v2-bluesjazzswing.js?v=library-v2-3"></script><script src="library/v2-kerst.js?v=kerst-1"></script><script src="library/v2-merge.js?v=kerst-1"></script><script src="spotify.js?v=spotify-stable-2"></script><script src="app.js?v=kerst-1"></script>
 </body>
 </html>
