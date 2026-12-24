@@ -2,7 +2,7 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const tracks = Array.isArray(window.TRACKS) ? window.TRACKS.filter(track => track?.title && track?.artist) : [];
-  const genreNames = { alles: 'Alles (zonder kerst)', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', top2000: 'Top 2000', kerst: 'Kerstmuziek' };
+  const genreNames = { alles: 'Alles', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', top2000: 'Top 2000', kerst: 'Kerstmuziek' };
   const trackKey = track => `${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl');
   const uniqueTracks = list => [...new Map(list.map(track => [trackKey(track), track])).values()];
   const libraryKeys = new Set(uniqueTracks(tracks).map(trackKey));
