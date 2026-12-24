@@ -233,7 +233,14 @@
   }
   function renderTrack(spotifyTrack, sourceTrack, revealArtwork = false) {
     const genreElement = $('#trackGenres');
-    const labels = allGenreKeys.filter(genre => genresOf(sourceTrack).includes(genre)).map(genre => genreNames[genre]);
+    const top2000Only = selectedGenres.length === 1 && selectedGenres[0] === 'top2000';
+    const rank = sourceTrack.top2000Rank;
+    const validRank = Number.isInteger(rank) && rank >= 1 && rank <= 2000;
+    const labels = allGenreKeys.filter(genre => genresOf(sourceTrack).includes(genre)).map(genre =>
+      genre === 'top2000' && top2000Only && validRank
+        ? `Top 2000 (2026: plek ${rank})`
+        : genreNames[genre]
+    );
     genreElement.textContent = labels.length ? `${labels.length === 1 ? 'Genre' : 'Genres'}: ${labels.join(' · ')}` : '';
     genreElement.hidden = true;
 

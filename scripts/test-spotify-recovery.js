@@ -302,6 +302,44 @@ async function suite(files) {
     equal(api.availableCount(["rock"]),1,"shared recording still fresh in Rock");
     equal(api.availableCount(["alles"]),2,"shared recording counted twice in Alles");
   });
+  await test("Top 2000 rank is revealed only for a Top 2000-only session",async()=>{
+    const first={...makeTrack("numberOne","rock"),genres:["rock","top2000"],top2000Rank:1};
+    const second={...makeTrack("numberTwo","top2000"),top2000Rank:1504};
+    const rankCatalog=[first,second];
+    const expected=new Map([[first.spotifyUri,"Genres: Rock · Top 2000 (2026: plek 1)"],[second.spotifyUri,"Genre: Top 2000 (2026: plek 1504)"]]);
+    const h=session({selected:["top2000"],catalog:rankCatalog});await flush();
+    const label=h.$("#trackGenres");
+    ok(label.hidden,"rank visible before playback");
+    await h.$("#startPlayback").fire();await flush();
+    ok(label.hidden,"rank visible before reveal");
+    await h.$("#revealButton").fire();await flush();
+    ok(!label.hidden,"rank still hidden after reveal");
+    equal(label.textContent,expected.get(h.calls[0]),"incorrect rank for first track");
+    await h.$("#nextButton").fire();await flush();
+    ok(label.hidden,"old rank visible on next track");
+    await h.$("#revealButton").fire();await flush();
+    equal(label.textContent,expected.get(h.calls[1]),"rank did not update for next track");
+    for(const selected of [["rock"],["alles"],["top2000","rock"]]){
+      const otherSession=session({selected,catalog:[first]});await flush();
+      await otherSession.$("#startPlayback").fire();await flush();
+      await otherSession.$("#revealButton").fire();await flush();
+      equal(otherSession.$("#trackGenres").textContent,"Genres: Rock · Top 2000","rank shown outside solo Top 2000");
+    }
+    for(const invalidRank of [undefined,0,2001,"1"]){
+      const missing=session({selected:["top2000"],catalog:[{...second,top2000Rank:invalidRank}]});await flush();
+      await missing.$("#startPlayback").fire();await flush();
+      await missing.$("#revealButton").fire();await flush();
+      equal(missing.$("#trackGenres").textContent,"Genre: Top 2000","invalid rank displayed");
+    }
+    const fallback=session({selected:["top2000"],catalog:[first,normal]});await flush();
+    await fallback.$("#startPlayback").fire();await flush();
+    await fallback.$("#revealButton").fire();await flush();
+    equal(fallback.$("#trackGenres").textContent,expected.get(first.spotifyUri),"rank missing in original genre");
+    await fallback.$("#nextButton").fire();await flush();
+    ok(fallback.$("#trackGenres").hidden,"rank visible before fallback reveal");
+    await fallback.$("#revealButton").fire();await flush();
+    equal(fallback.$("#trackGenres").textContent,"Genre: Rock","rank leaked to unranked fallback");
+  });
   await test("Player initialization timeout is recoverable",async()=>{
     const h=session({stall:true});await flush();ok(!h.$("#retryPlayer").hidden,"timeout missing retry");ok(h.$("#startPlayback").disabled,"unready play enabled");ok(h.instances[0].disconnected,"stalled player not disconnected");
     h.unblock();await h.$("#retryPlayer").fire();await flush();ok(!h.$("#startPlayback").disabled,"retry failed");equal(h.instances.length,2,"retry didn't create new player");
