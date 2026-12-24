@@ -216,23 +216,55 @@
   }
   // Een Top 2000-opname is vooraf vastgelegd aan de hand van Spotify-metadata.
   // Geen vrije zoekopdracht of gok bij een ontbrekende/geblokkeerde opname.
-  function matchesTop2000Recording(item, expected) {
-    if (!item || item.is_playable === false || !expected || !/^spotify:track:[A-Za-z0-9]{22}$/.test(expected.uri)) return false;
-    if (!/^spotify:track:[A-Za-z0-9]{22}$/.test(item.uri || '')) return false;
-    const expectedId = expected.uri.slice(14);
-    const sameRecording = item.uri === expected.uri || item.linked_from?.uri === expected.uri || item.linked_from?.id === expectedId;
-    if (!sameRecording || !expected.title || !normaliseTitle(item.name) || normaliseTitle(item.name) !== normaliseTitle(expected.title)) return false;
+  const verifiedRecordings = new WeakMap();
+  const validTrackUri = uri => /^spotify:track:[A-Za-z0-9]{22}$/.test(uri || '');
+  const trackUri = item => item?.uri || (item?.id ? 'spotify:track:' + item.id : '');
+  function matchesTop2000Metadata(item, expected) {
+    if (!item || item.is_playable === false || !expected?.title ||
+        !normaliseTitle(item.name) || normaliseTitle(item.name) !== normaliseTitle(expected.title)) return false;
     const names = new Set((item.artists || []).map(a => normalise(a?.name)).filter(Boolean));
     if (!Array.isArray(expected.artists) || !expected.artists.length || !expected.artists.every(name => names.has(normalise(name)))) return false;
     return Number.isFinite(item.duration_ms) && Number.isFinite(expected.durationMs) &&
       Math.abs(item.duration_ms - expected.durationMs) <= 5000;
+  }
+  function matchesTop2000Recording(item, expected) {
+    if (!validTrackUri(expected?.uri) || !validTrackUri(item?.uri)) return false;
+    return (item.uri === expected.uri || trackUri(item.linked_from) === expected.uri) &&
+      matchesTop2000Metadata(item, expected);
+  }
+  function stateMatchesTrack(state, track) {
+    const uri = trackUri(state?.track_window?.current_track);
+    return Boolean(uri && track && (uri === track.uri || verifiedRecordings.get(track)?.uris.has(uri)));
+  }
+  // Spotify kan bij het afspelen een andere catalogus-ID voor dezelfde opname
+  // teruggeven. Accepteer die nooit alleen op grond van titel of speelduur.
+  function approvePlaybackAlias(item, track, actualUri) {
+    const proof = verifiedRecordings.get(track);
+    if (!proof || !validTrackUri(actualUri) || !matchesTop2000Metadata(item, proof.expected)) return false;
+    const returned = trackUri(item), linked = trackUri(item.linked_from);
+    if (!validTrackUri(returned) || (returned !== actualUri && linked !== actualUri)) return false;
+    const isrc = track.external_ids?.isrc;
+    const sameIsrc = Boolean(isrc && item.external_ids?.isrc === isrc);
+    const sameAlbumTrack = Boolean(track.album?.id && track.album.id === item.album?.id &&
+      Number.isInteger(track.track_number) && track.track_number === item.track_number &&
+      Number.isInteger(track.disc_number) && track.disc_number === item.disc_number &&
+      normalise(track.name) === normalise(item.name) &&
+      Math.abs(track.duration_ms - item.duration_ms) <= 2000 &&
+      (!isrc || !item.external_ids?.isrc || sameIsrc));
+    if (!proof.uris.has(returned) && !proof.uris.has(linked) && !sameIsrc && !sameAlbumTrack) return false;
+    proof.uris.add(actualUri);
+    proof.uris.add(returned);
+    return true;
   }
   async function resolve(source) {
     if (source.top2000Playback || (Number.isInteger(source.top2000Rank) && source.top2000Rank >= 1 && source.top2000Rank <= 2000)) {
       const expected = source.top2000Playback;
       if (expected && /^spotify:track:[A-Za-z0-9]{22}$/.test(expected.uri || '')) {
         const exact = await window.SpotifyApp.request(`/tracks/${encodeURIComponent(expected.uri.slice(14))}`);
-        if (matchesTop2000Recording(exact, expected)) return exact;
+        if (matchesTop2000Recording(exact, expected)) {
+          verifiedRecordings.set(exact, { expected, uris: new Set([expected.uri, exact.uri]) });
+          return exact;
+        }
       }
       const error = new Error(`De gecontroleerde Top 2000-opname is niet beschikbaar: ${source.top2000Title || source.title}.`);
       error.code = 'TRACK_NOT_FOUND';
@@ -581,15 +613,17 @@
   let sessionLeaving = false;
   let sdkCheck = null;
   let lastPosition = 0;
+  let observedPlayerState = null;
+  let unconfirmedTransition = false;
 
   function syncPlayerControls() {
     const ready = playerReady && Boolean(browserDeviceId) && !sessionLeaving;
     $('#startPlayback').disabled = !ready || actionInProgress;
-    $('#pauseButton').disabled = !ready || !currentTrack || actionInProgress;
+    $('#pauseButton').disabled = !ready || !currentTrack || unconfirmedTransition || actionInProgress;
+    $('#revealButton').disabled = actionInProgress || unconfirmedTransition || !currentTrack;
     $('#nextButton').disabled = !ready || !currentTrack || actionInProgress;
     $('#retryPlayer').disabled = actionInProgress || sessionLeaving;
     $('#startPlayback').hidden = Boolean(currentTrack);
-    if (ready && !currentTrack && !pendingTrack) $('#startPlayback').disabled = true;
   }
   function showRetry(message, title = 'Spotify-speler opnieuw verbinden') {
     if (sessionLeaving) return;
@@ -603,16 +637,17 @@
     playerReady = false;
     browserDeviceId = '';
     if (currentTrack) {
-      if (playerState?.track_window?.current_track?.uri === currentTrack.uri) {
+      if (stateMatchesTrack(playerState, currentTrack)) {
         const estimate = (Number(playerState.position)||0) + (isPlaying ? Math.max(0,Date.now()-stateUpdatedAt) : 0);
         lastPosition = Math.max(0,Math.min(estimate,Math.max(0,(Number(playerState.duration)||Number(currentTrack.duration_ms)||estimate+1000)-1000)));
       }
-      resumeAfterReconnect = true;
+      resumeAfterReconnect = !unconfirmedTransition;
       setPauseButton('play','Verder luisteren');
     }
     const previous = player;
     player = null;
     playerState = null;
+    observedPlayerState = null;
     isPlaying = false;
     clearInterval(progressTimer);
     try { previous?.disconnect(); } catch (_) {}
@@ -661,6 +696,10 @@
         return;
       }
       setError(error.message || 'Er ging iets mis.');
+      if (error.code === 'SPOTIFY_TRACK_UNCONFIRMED') {
+        setStatus('Nummer overgeslagen', currentTrack ? 'Klik op Volgend nummer om verder te spelen.' : 'Tik opnieuw op de playknop voor een ander nummer.');
+        return;
+      }
       if (!playerReady || (!currentTrack && !pendingTrack)) {
         showRetry(error.message || 'De speler kon niet worden voorbereid.');
       } else {
@@ -745,9 +784,10 @@
         sdk.addListener('autoplay_failed',()=>{ if(active()) setError('De browser blokkeerde afspelen. Tik opnieuw op de playknop.'); });
         sdk.addListener('player_state_changed',state=>{
           if (!active()) return;
-          playerState = state;
-          stateUpdatedAt = Date.now();
-          if (currentTrack && state?.track_window?.current_track?.uri === currentTrack.uri) {
+          observedPlayerState = state;
+          if (!unconfirmedTransition && stateMatchesTrack(state, currentTrack)) {
+            playerState = state;
+            stateUpdatedAt = Date.now();
             lastPosition = Number(state.position)||0;
             isPlaying = !state.paused;
             setPauseButton(isPlaying ? 'pause' : 'play',isPlaying ? 'Pauzeer' : 'Verder luisteren');
@@ -767,27 +807,77 @@
       return await Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{ timer=setTimeout(()=>reject(playerError(message,'SPOTIFY_DEVICE_UNAVAILABLE')),milliseconds); })]);
     } finally { clearTimeout(timer); }
   }
-  async function waitForTrack(uri) {
-    const epoch = playerGeneration, deadline = Date.now()+8000;
-    let resumed = false;
-    while (Date.now()<deadline) {
+  async function waitForTrack(track) {
+    const epoch = playerGeneration, started = Date.now(), deadline = started + 10000;
+    const proof = verifiedRecordings.get(track), examined = new Set();
+    let resumed = false, apiChecks = 0, lastApiCheck = started;
+    const ensureCurrent = () => {
       ensureReady();
-      if(epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
-      if (playerState?.track_window?.current_track?.uri === uri && !playerState.paused) return;
-      const state = await bounded(player.getCurrentState(),'De speler reageert niet.',3000);
-      if(epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
-      if (state?.track_window?.current_track?.uri === uri) {
-        playerState=state;
-        stateUpdatedAt=Date.now();
-        if(!state.paused)return;
-        if(!resumed){
-          resumed=true;
+      if (epoch !== playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
+    };
+    const optionalRequest = async path => {
+      try { return await bounded(window.SpotifyApp.request(path), 'Spotify reageert niet.', 2500); }
+      catch (error) { if (isSpotifyAccessError(error)) throw error; return null; }
+    };
+    const confirm = async state => {
+      if (!state?.track_window?.current_track) return false;
+      if (stateMatchesTrack(state, track)) return true;
+      if (!proof || state.paused || (currentTrack !== track && stateMatchesTrack(state, currentTrack))) return false;
+      const item = state.track_window.current_track, uri = trackUri(item);
+      if (!validTrackUri(uri)) return false;
+      // De Web API geeft bij een relink de benodigde opnamegegevens terug.
+      if (approvePlaybackAlias(item, track, uri)) return true;
+      if (examined.has(uri)) return false;
+      examined.add(uri);
+      const actual = await optionalRequest('/tracks/' + encodeURIComponent(uri.slice(14)));
+      ensureCurrent();
+      return approvePlaybackAlias(actual, track, uri);
+    };
+    const accept = state => {
+      playerState = state;
+      stateUpdatedAt = Date.now();
+    };
+    while (Date.now() < deadline) {
+      ensureCurrent();
+      const observed = observedPlayerState;
+      if (observed && !observed.paused && await confirm(observed)) {
+        ensureCurrent();
+        accept(observed);
+        return;
+      }
+      let state;
+      try { state = await bounded(player.getCurrentState(),'De speler reageert niet.',3000); }
+      catch (error) { if (!proof || isSpotifyAccessError(error)) throw error; }
+      ensureCurrent();
+      if (await confirm(state)) {
+        ensureCurrent();
+        accept(state);
+        if (!state.paused) return;
+        if (!resumed) {
+          resumed = true;
           await bounded(player.resume(),'Spotify kon het nummer niet hervatten.');
+        }
+      }
+      // De browser-SDK kan achterlopen terwijl de Web API het nummer al
+      // als spelend ziet. Controleer uitsluitend dit browserapparaat.
+      if (proof && apiChecks < 2 && Date.now() - lastApiCheck >= (apiChecks ? 2500 : 750)) {
+        apiChecks++;
+        lastApiCheck = Date.now();
+        const playback = await optionalRequest('/me/player');
+        ensureCurrent();
+        if (playback?.device?.id === browserDeviceId && playback.is_playing && playback.item) {
+          const snapshot = { paused: false, position: playback.progress_ms || 0,
+            duration: playback.item.duration_ms, track_window: { current_track: playback.item } };
+          if (await confirm(snapshot)) {
+            ensureCurrent();
+            accept(snapshot);
+            return;
+          }
         }
       }
       await wait(250);
     }
-    throw playerError('Spotify heeft het nummer niet gestart. Probeer dezelfde afspeelactie opnieuw.','SPOTIFY_PLAYBACK_NOT_STARTED');
+    throw playerError('Spotify heeft het nummer niet bevestigd.','SPOTIFY_PLAYBACK_NOT_STARTED');
   }
   async function requestTrackPlayback(uri,position) {
     ensureReady();
@@ -814,17 +904,42 @@
   async function startTrack(track,position) {
     ensureReady();
     const epoch = playerGeneration;
+    observedPlayerState = null;
     await requestTrackPlayback(track.uri,position);
     ensureReady();
     if (epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
     // Wait until the target is actually audible; only resume that track.
-    await waitForTrack(track.uri);
+    await waitForTrack(track);
     if (epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
   }
   async function playPending() {
     await activatePlayer();
     if (!pendingTrack) await prepareTrack();
-    await startTrack(pendingTrack.spotify);
+    try {
+      await startTrack(pendingTrack.spotify);
+    } catch (error) {
+      if (error.code !== 'SPOTIFY_PLAYBACK_NOT_STARTED' || !verifiedRecordings.has(pendingTrack.spotify)) throw error;
+      // Niet opnieuw hetzelfde onbevestigde nummer starten, en nooit een
+      // verkeerd antwoord onthullen of toevoegen aan de globale historie.
+      unavailable.add(key(pendingTrack.source));
+      pendingTrack = null;
+      unconfirmedTransition = true;
+      isPlaying = false;
+      resumeAfterReconnect = false;
+      clearInterval(progressTimer);
+      $('.player-card').classList.add('track-concealed');
+      $('#revealButton').hidden = true;
+      $('#trackGenres').hidden = true;
+      $('#albumArt').hidden = true;
+      $('#albumFallback').hidden = false;
+      $('#progressBar').style.width = '0%';
+      $('.progress-track').setAttribute('aria-valuenow','0');
+      setPauseButton('play','Verder luisteren');
+      try { await bounded(player.pause(), 'Spotify kon niet pauzeren.', 2000); } catch (_) {}
+      throw playerError('Spotify kon de juiste opname niet bevestigen. Dit nummer telt niet mee als afgespeeld.','SPOTIFY_TRACK_UNCONFIRMED');
+    }
+    unconfirmedTransition = false;
+    setError();
     renderTrack(pendingTrack.spotify,pendingTrack.source,false);
     $('.player-card').classList.add('track-concealed');
     $('#revealButton').hidden = false;
@@ -845,12 +960,13 @@
     const button = $('#nextButton');
     button.setAttribute('aria-busy','true');
     try {
-      // pendingTrack survives failed playback; never choose another on retry.
+      // Tijdelijke afspeelfouten behouden pendingTrack; onbevestigde Top 2000-opnamen worden overgeslagen.
       await playPending();
     } finally { button.removeAttribute('aria-busy'); }
   }
   async function togglePause() {
     ensureReady();
+    if (!currentTrack || unconfirmedTransition) return;
     if (resumeAfterReconnect) {
       await activatePlayer();
       await startTrack(currentTrack,lastPosition);
@@ -893,7 +1009,7 @@
     window.location.assign('index.html');
   }
   function requestSessionExit() { if (!used.size) { leaveSession(); return; } const dialog = $('#exitDialog'); if (typeof dialog.showModal === 'function') dialog.showModal(); else if (window.confirm('Weet je zeker dat je deze sessie wilt verlaten?')) leaveSession(); }
-  $('#revealButton').addEventListener('click', () => { if (!currentTrack) return; const hasArtwork = $('#albumArt').dataset.available === 'true'; $('#albumArt').hidden = !hasArtwork; $('#albumFallback').hidden = hasArtwork; $('.player-card').classList.remove('track-concealed'); $('#revealButton').hidden = true; $('#trackGenres').hidden = !$('#trackGenres').textContent; }); $('#retryPlayer').addEventListener('click',()=>guarded(preparePlayer)); $('#startPlayback').addEventListener('click', () => guarded(playPending)); $('#pauseButton').addEventListener('click', () => guarded(togglePause)); $('#nextButton').addEventListener('click', () => guarded(nextTrackFromButton)); $('.back-button').addEventListener('click', event => { event.preventDefault(); requestSessionExit(); }); $('#endSession').addEventListener('click', requestSessionExit); $('#cancelExit').addEventListener('click', () => $('#exitDialog').close()); $('#confirmExit').addEventListener('click', leaveSession);
+  $('#revealButton').addEventListener('click', () => { if (!currentTrack || actionInProgress || unconfirmedTransition) return; const hasArtwork = $('#albumArt').dataset.available === 'true'; $('#albumArt').hidden = !hasArtwork; $('#albumFallback').hidden = hasArtwork; $('.player-card').classList.remove('track-concealed'); $('#revealButton').hidden = true; $('#trackGenres').hidden = !$('#trackGenres').textContent; }); $('#retryPlayer').addEventListener('click',()=>guarded(preparePlayer)); $('#startPlayback').addEventListener('click', () => guarded(playPending)); $('#pauseButton').addEventListener('click', () => guarded(togglePause)); $('#nextButton').addEventListener('click', () => guarded(nextTrackFromButton)); $('.back-button').addEventListener('click', event => { event.preventDefault(); requestSessionExit(); }); $('#endSession').addEventListener('click', requestSessionExit); $('#cancelExit').addEventListener('click', () => $('#exitDialog').close()); $('#confirmExit').addEventListener('click', leaveSession);
   (async()=>{
     if (!selectedGenres.length || !window.SpotifyApp.hasSession() || !window.SpotifyApp.hasRequiredScopes()) { window.location.replace('index.html'); return; }
     $('#sessionTitle').innerHTML = `${sessionGenreLabel()}<span>.</span>`;

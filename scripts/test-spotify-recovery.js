@@ -149,9 +149,10 @@ async function suite(files) {
     const document={querySelector:s=>elements.get(s)||null,querySelectorAll:()=>[],addEventListener(){},createElement:()=>node("script"),head:{appendChild(){}}};
     return {document,elements,$:s=>{const el=elements.get(s);if(!el)throw Error("Missing element "+s);return el;}};
   }
-  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse}={}){
+  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse,playbackResponse,playbackApiResponse}={}){
     const ui=dom(files["session.html"]),localStorage=store({[historyKey]:JSON.stringify(history),[recentKey]:JSON.stringify(recent)}),sessionStorage=store({"muziekmix.session.genres":JSON.stringify(selected)});
-    let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null;
+    let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null,clock=0;
+    class SessionDate extends Date { static now(){return clock;} }
     const calls=[],instances=[],apiCalls=[];
     const tracks=catalog || [1,2,3].map(n=>({title:"Song "+n,artist:"Artist",year:2000,genres,spotifyUri:"spotify:track:track"+n}));
     const window={TRACKS:tracks,location:{replace:u=>redirect=u,assign:u=>redirect=u},SpotifyApp:{hasSession:()=>true,hasRequiredScopes:()=>true,profile:async()=>({id:"user"}),token:async()=>"token",request:async(path,method,body)=>{
@@ -164,9 +165,11 @@ async function suite(files) {
       }
       if(path.startsWith("/me/player/play")){
         calls.push(body.uris[0]);if(failPlay){failPlay=false;throw Object.assign(Error("Playback restricted"),{code:"SPOTIFY_PLAYBACK_FORBIDDEN"});}
-        playState={paused:false,position:0,duration:180000,track_window:{current_track:{uri:body.uris[0]}}};
+        const nextState={paused:false,position:0,duration:180000,track_window:{current_track:{uri:body.uris[0]}}};
+        playState=playbackResponse?playbackResponse(body.uris[0],nextState,calls.length,playState):nextState;
         currentSdk.emit("player_state_changed",playState);return null;
       }
+      if(path==="/me/player"&&method===undefined&&playbackApiResponse)return playbackApiResponse(calls.at(-1),calls.length,instances.length);
       throw Error("Unexpected session call "+path);
     }},Spotify:{Player:class {
       constructor(){this.handlers={};currentSdk=this;instances.push(this);}
@@ -179,7 +182,7 @@ async function suite(files) {
       async pause(){if(playState){playState={...playState,paused:true};this.emit("player_state_changed",playState);}}
       async resume(){if(playState){playState={...playState,paused:false};this.emit("player_state_changed",playState);}}
     }}};
-    const env={...ui,window,localStorage,sessionStorage,document:ui.document,setTimeout:(fn,ms)=>{const h={active:true};if(ms===18000&&blockReady||ms<1000)Promise.resolve().then(()=>{if(h.active)fn();});return h;},clearTimeout:h=>{if(h)h.active=false;},setInterval:()=>1,clearInterval:()=>{}};
+    const env={...ui,window,localStorage,sessionStorage,document:ui.document,Date:SessionDate,setTimeout:(fn,ms)=>{const h={active:true};if(ms===18000&&blockReady||ms<1000)Promise.resolve().then(()=>{if(h.active){clock+=ms;fn();}});return h;},clearTimeout:h=>{if(h)h.active=false;},setInterval:()=>1,clearInterval:()=>{}};
     new Function(...Object.keys(env),files["session.js"])(...Object.values(env));
     return {...ui,localStorage,sessionStorage,calls,instances,apiCalls,failNext(){failPlay=true;},unblock(){blockReady=false;},sdk:()=>currentSdk,redirect:()=>redirect,played:()=>JSON.parse(localStorage.getItem(historyKey)||"[]"),recent:()=>JSON.parse(localStorage.getItem(recentKey)||"[]")};
   }
@@ -388,6 +391,120 @@ async function suite(files) {
     const h=session({selected:["top2000"],catalog:[t],trackResponse:(_,r)=>({...r,uri:relinked,linked_from:{uri}})});await flush();
     await h.$("#startPlayback").fire();await flush();
     equal(h.calls[0],relinked,"verified Spotify relink rejected");
+  });
+  const verifiedCatalog = ["A","B","C","D"].map((char,i)=>{
+    const t={...makeTrack("Verified "+char,"top2000"),top2000Rank:10+i,top2000Title:"Official "+char,top2000Artist:"Artist",year:1980+i,spotifyUri:"spotify:track:"+char.repeat(22)};
+    t.top2000Playback={uri:t.spotifyUri,title:t.title,artists:[t.artist],durationMs:180000};
+    return t;
+  });
+  const albumResponse = t => ({uri:t.spotifyUri,name:t.title,artists:[{name:t.artist}],album:{id:t.title,images:[]},duration_ms:180000,external_ids:{isrc:"ISRC_"+t.title}});
+  const aliasUri = uri => "spotify:track:"+uri.slice(14,15).toLowerCase().repeat(22);
+  await test("Top 2000 next accepts proven Spotify aliases, reveals the right answer and continues without duplicates",async()=>{
+    const h=session({selected:["top2000"],catalog:verifiedCatalog,
+      trackResponse:(uri,r)=>{
+        const t=verifiedCatalog.find(t=>t.spotifyUri===uri||aliasUri(t.spotifyUri)===uri);
+        if(!t)return r;
+        const metadata=albumResponse(t);
+        return uri===t.spotifyUri?metadata:{...metadata,uri, ...(t.top2000Rank%2===0?{linked_from:{uri:t.spotifyUri}}:{})};
+      },
+      playbackResponse:(uri,state,index)=>index===1?state:{...state,track_window:{current_track:{uri:aliasUri(uri)}}}
+    });await flush();
+    for(let i=0;i<4;i++){
+      await h.$(i?"#nextButton":"#startPlayback").fire();await flush();
+      const t=verifiedCatalog.find(t=>t.spotifyUri===h.calls.at(-1));
+      equal(h.played().length,i+1,"confirmed alias missing from history");
+      ok(h.$("#errorMessage").hidden,"alias generated a playback error");
+      ok(!h.$("#revealButton").hidden&&!h.$("#revealButton").disabled,"cannot reveal alias");
+      await h.$("#revealButton").fire();await flush();
+      equal(h.$("#trackTitle").textContent,t.top2000Title,"wrong revealed alias title");
+      equal(h.$("#trackYear").textContent,String(t.year),"wrong revealed alias year");
+      equal(h.$("#trackGenres").textContent,"Genre: Top 2000 (2026: plek "+t.top2000Rank+")","wrong revealed alias rank");
+      await h.$("#pauseButton").fire();await flush();
+      equal(h.$("#statusText").textContent,"Gepauzeerd","alias cannot pause");
+      await h.$("#pauseButton").fire();await flush();
+      equal(h.$("#statusText").textContent,"Sessie actief","alias cannot resume");
+    }
+    equal(new Set(h.calls).size,4,"next restarted an existing track");
+    equal(h.recent().length,4,"incorrect recent history");
+    ok(h.apiCalls.filter(p=>p.startsWith("/tracks/")).length<=7,"alias verification repeatedly calls metadata");
+  });
+  await test("Top 2000 accepts SDK original URI when the resolved URI is officially relinked",async()=>{
+    const t=verifiedCatalog[0];
+    const h=session({selected:["top2000"],catalog:[t],trackResponse:(_,r)=>({...r,uri:aliasUri(t.spotifyUri),linked_from:{id:t.spotifyUri.slice(14)}}),
+      playbackResponse:(_,state)=>({...state,track_window:{current_track:{uri:t.spotifyUri}}})});await flush();
+    await h.$("#startPlayback").fire();await flush();
+    equal(h.calls[0],aliasUri(t.spotifyUri),"wrong requested relink");
+    equal(h.played().length,1,"original SDK URI not confirmed");
+    ok(!h.$("#revealButton").hidden,"relinked original not revealable");
+    ok(!h.apiCalls.includes("/me/player"),"unneeded Web API fallback");
+  });
+  await test("Top 2000 confirms playback through the current browser device when SDK is stale",async()=>{
+    const h=session({selected:["top2000"],catalog:verifiedCatalog,
+      playbackResponse:(_,state,index,previous)=>index===1?state:previous,
+      playbackApiResponse:(uri,_,device)=>({device:{id:"device-"+device},is_playing:true,progress_ms:1800,item:albumResponse(verifiedCatalog.find(t=>t.spotifyUri===uri))})
+    });await flush();
+    await h.$("#startPlayback").fire();await flush();
+    for(let i=2;i<=4;i++){
+      await h.$("#nextButton").fire();await flush();
+      equal(h.played().length,i,"stale SDK blocked verified active browser playback");
+      ok(!h.$("#revealButton").hidden&&!h.$("#revealButton").disabled,"reveal blocked");
+      await h.$("#revealButton").fire();await flush();
+      equal(h.$("#trackTitle").textContent,verifiedCatalog.find(t=>t.spotifyUri===h.calls.at(-1)).top2000Title,"stale title");
+    }
+    equal(new Set(h.calls).size,4,"SDK delay caused repeated track");
+    equal(h.apiCalls.filter(p=>p==="/me/player").length,3,"Web API fallback should be limited");
+  });
+  await test("Top 2000 skips an unverified recording instead of looping or revealing the previous answer",async()=>{
+    for(const mode of ["wrong-recording","wrong-device","paused","first-track"]){
+      const h=session({selected:["top2000"],catalog:verifiedCatalog,
+        trackResponse:(uri,r)=>verifiedCatalog.some(t=>t.spotifyUri===uri)?albumResponse(verifiedCatalog.find(t=>t.spotifyUri===uri)):{...r,uri,name:"Wrong recording",artists:[{name:"Other artist"}],external_ids:{isrc:"wrong"}},
+        playbackResponse:(uri,state,index)=>index===(mode==="first-track"?1:2)?{...state,track_window:{current_track:{uri:aliasUri(uri)}}}:state,
+        playbackApiResponse:(uri)=>({device:{id:mode==="wrong-device"?"other-device":"device-1"},is_playing:mode!=="paused",item:mode==="wrong-device"||mode==="paused"?albumResponse(verifiedCatalog.find(t=>t.spotifyUri===uri)):{uri:aliasUri(uri),name:"Wrong recording",artists:[{name:"Other artist"}],duration_ms:180000}})
+      });await flush();
+      if(mode!=="first-track"){await h.$("#startPlayback").fire();await flush();await h.$("#revealButton").fire();await flush();}
+      const action=mode==="first-track"?"#startPlayback":"#nextButton";
+      await h.$(action).fire();await flush();
+      const skipped=h.calls.at(-1);
+      equal(h.$("#statusText").textContent,"Nummer overgeslagen","unconfirmed track did not skip");
+      ok(h.$("#revealButton").hidden&&h.$("#revealButton").disabled,"unconfirmed answer revealable");
+      ok(h.$("#pauseButton").disabled,"unconfirmed recording can resume");
+      ok(!h.$(action).disabled,"player cannot continue");
+      equal(h.played().length,mode==="first-track"?0:1,"unconfirmed track recorded in history");
+      await h.$(action).fire();await flush();
+      ok(h.calls.at(-1)!==skipped,"next repeated unconfirmed track");
+      equal(h.played().length,mode==="first-track"?1:2,"next verified track not recorded");
+      ok(!h.$("#revealButton").hidden,"reveal not restored");
+    }
+  });
+  await test("A continuous session plays and reveals all 100 Top 2000 recordings with alternate verified playback IDs",async()=>{
+    const vm=require("node:vm"),context={window:{}};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","library/v2-top2000.js"),"utf8"),context);
+    const catalog=context.window.LIB_V2_TOP2000;
+    const aliases=new Map(catalog.map((t,i)=>["spotify:track:"+("Z"+String(i).padStart(21,"0")),t]));
+    const targets=new Map(catalog.map(t=>[t.top2000Playback.uri,t]));
+    const aliasFor=new Map([...aliases].map(([uri,t])=>[t.top2000Playback.uri,uri]));
+    const h=session({selected:["top2000"],catalog,
+      trackResponse:(uri,r)=>{
+        const t=aliases.get(uri)||targets.get(uri);if(!t)return r;
+        const expected=t.top2000Playback;
+        return {uri,name:expected.title,artists:expected.artists.map(name=>({name})),duration_ms:expected.durationMs,album:{id:t.title,images:[]},external_ids:{isrc:"TEST_"+expected.uri}};
+      },
+      playbackResponse:(uri,state,index)=>index%2?state:{...state,track_window:{current_track:{uri:aliasFor.get(uri)}}}
+    });await flush();
+    for(let i=0;i<catalog.length;i++){
+      await h.$(i?"#nextButton":"#startPlayback").fire();await flush();
+      const t=targets.get(h.calls.at(-1));
+      ok(t,"played unknown recording");
+      equal(h.played().length,i+1,"not counted after song "+(i+1));
+      ok(!h.$("#revealButton").hidden&&!h.$("#revealButton").disabled,"reveal failed after song "+(i+1));
+      await h.$("#revealButton").fire();await flush();
+      equal(h.$("#trackTitle").textContent,t.top2000Title,"wrong title");
+      equal(h.$("#trackArtist").textContent,t.top2000Artist,"wrong artist");
+      equal(h.$("#trackYear").textContent,String(t.year),"wrong year");
+      equal(h.$("#trackGenres").textContent,"Genre: Top 2000 (2026: plek "+t.top2000Rank+")","wrong rank");
+    }
+    equal(new Set(h.calls).size,100,"duplicate playback in full Top 2000 session");
+    equal(h.recent().length,100,"last 100 history incorrect");
   });
   await test("Player initialization timeout is recoverable",async()=>{
     const h=session({stall:true});await flush();ok(!h.$("#retryPlayer").hidden,"timeout missing retry");ok(h.$("#startPlayback").disabled,"unready play enabled");ok(h.instances[0].disconnected,"stalled player not disconnected");
