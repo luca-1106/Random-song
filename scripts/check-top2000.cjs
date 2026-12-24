@@ -57,19 +57,34 @@ for (const page of ['index.html','session.html']) {
   const byRank=rank=>rawByRank.get(rank);
   assert.equal(byRank(77).top2000Title,'Running Up That Hill (Albumversie)');
   assert.equal(byRank(454).top2000Artist,'Avicii ft. Aloe Blacc');
-  assert.equal(byRank(114).top2000Title,'Another Brick In The Wall');
-  assert.equal(byRank(184).top2000Playback.title,'Kleine Jongen');
-  assert.deepEqual(Array.from(byRank(184).top2000Playback.artists),['Andre Hazes']);
+  assert.equal(byRank(134).top2000Title,'Riders On The Storm (Albumversie)');
+  assert.ok(byRank(134).top2000Playback.durationMs>420000,'Riders On The Storm niet de albumversie');
+  assert.equal(byRank(518).top2000Artist,'Gorillaz');
+  assert.deepEqual(Array.from(byRank(518).top2000Playback.artists),['Gorillaz','De La Soul']);
+  assert.equal(byRank(195).year,1967);
+  assert.equal(byRank(203).year,1990);
+  assert.equal(byRank(255).year,1977);
+  assert.equal(byRank(426).year,2013);
+  assert.equal(byRank(487).year,2009);
   assert.ok(byRank(155).top2000Playback.durationMs>500000,'Insomnia niet de albumversie');
   assert.equal(byRank(78).year,1982);
   assert.equal(byRank(14).year,1991);
   assert.equal(byRank(31).year,2015);
-  const credits=new Map();
-  for(const t of raw) {
-    assert.ok(!t.spotifyUri || /^spotify:track:[A-Za-z0-9]{22}$/.test(t.spotifyUri));
-    for (const credit of new Set(t.artist.split(/ & | feat\. | ft\. /i).map(a=>a.toLocaleLowerCase('nl')))) credits.set(credit,(credits.get(credit)||0)+1);
+  // One track per artist is the rule, including featured artists. Only
+  // these four curated exceptions are permitted to have exactly two.
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('nl').trim();
+  const exceptions = new Set(['queen','pink floyd','johnny cash','elvis presley']);
+  const credits = new Map();
+  for (const t of top) {
+    // Official credits and verified Spotify recording credits both count.
+    // Using a Set per track avoids counting a credited artist twice.
+    const names = [t.artist,t.top2000Artist,...t.top2000Playback.artists];
+    const trackCredits = new Set(names.flatMap(name=>name.split(/ & | feat\. | ft\. | featuring /i)).map(normalize));
+    for (const credit of trackCredits) credits.set(credit,(credits.get(credit)||0)+1);
   }
-  assert.ok([...credits.values()].every(n=>n<=3));
+  for (const [artist,count] of credits) assert.ok(count <= (exceptions.has(artist)?2:1),artist+' exceeds the artist quota: '+count);
+  assert.deepEqual([...credits].filter(([,n])=>n===2).map(([name])=>name).sort(),[...exceptions].sort());
+  assert.equal(new Set(raw.map(t=>t.top2000Artist)).size,96);
   for (const [lo,hi,count] of periods) assert.equal(top.filter(t=>t.year>=lo&&t.year<=hi).length,count);
   console.log(page+': 100 Top 2000, 4 gedeelde historie-keys, 96 nieuwe opnamen, 978 in Alles; controles geslaagd.');
 }

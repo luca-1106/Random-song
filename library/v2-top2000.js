@@ -1,5 +1,6 @@
 // Selectie uit de officiële NPO Radio 2 Top 2000, editie 2026.
 // Titel/artiest zijn vastgelegd zoals in de officiële Excel; de canonieke velden blijven stabiel voor de afspeelgeschiedenis.
+// Eén nummer per artiest, behalve Queen, Pink Floyd, Johnny Cash en Elvis Presley (maximaal twee).
 window.LIB_V2_TOP2000 = [
   {
     "title": "Bohemian Rhapsody",
@@ -548,27 +549,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "Master Of Puppets",
-    "artist": "Metallica",
-    "year": 1986,
-    "spotifyUri": "spotify:track:54bm2e3tk8cliUz3VSdCPZ",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 37,
-    "top2000Title": "Master Of Puppets",
-    "top2000Artist": "Metallica",
-    "top2000ListedYear": 1986,
-    "top2000Playback": {
-      "uri": "spotify:track:54bm2e3tk8cliUz3VSdCPZ",
-      "title": "Master of Puppets (Remastered)",
-      "artists": [
-        "Metallica"
-      ],
-      "durationMs": 515386
-    }
-  },
-  {
     "title": "Thunderstruck",
     "artist": "AC/DC",
     "year": 1990,
@@ -632,27 +612,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "Viva La Vida",
-    "artist": "Coldplay",
-    "year": 2008,
-    "spotifyUri": "spotify:track:1mea3bSkSGXuIRvnydlB5b",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 45,
-    "top2000Title": "Viva La Vida",
-    "top2000Artist": "Coldplay",
-    "top2000ListedYear": 2008,
-    "top2000Playback": {
-      "uri": "spotify:track:1mea3bSkSGXuIRvnydlB5b",
-      "title": "Viva La Vida",
-      "artists": [
-        "Coldplay"
-      ],
-      "durationMs": 241444
-    }
-  },
-  {
     "title": "Paradise By The Dashboard Light",
     "artist": "Meat Loaf",
     "year": 1977,
@@ -692,27 +651,6 @@ window.LIB_V2_TOP2000 = [
         "Rage Against The Machine"
       ],
       "durationMs": 313936
-    }
-  },
-  {
-    "title": "Just Breathe",
-    "artist": "Pearl Jam",
-    "year": 2009,
-    "spotifyUri": "spotify:track:6i81qFkru6Kj1IEsB7KNp2",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 53,
-    "top2000Title": "Just Breathe",
-    "top2000Artist": "Pearl Jam",
-    "top2000ListedYear": 2009,
-    "top2000Playback": {
-      "uri": "spotify:track:6i81qFkru6Kj1IEsB7KNp2",
-      "title": "Just Breathe",
-      "artists": [
-        "Pearl Jam"
-      ],
-      "durationMs": 215853
     }
   },
   {
@@ -819,27 +757,6 @@ window.LIB_V2_TOP2000 = [
         "Bradley Cooper"
       ],
       "durationMs": 217212
-    }
-  },
-  {
-    "title": "Sunday Bloody Sunday",
-    "artist": "U2",
-    "year": 1983,
-    "spotifyUri": "spotify:track:3eLezNzpNAyecdITVZ4XcA",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 64,
-    "top2000Title": "Sunday Bloody Sunday",
-    "top2000Artist": "U2",
-    "top2000ListedYear": 1985,
-    "top2000Playback": {
-      "uri": "spotify:track:3eLezNzpNAyecdITVZ4XcA",
-      "title": "Sunday Bloody Sunday",
-      "artists": [
-        "U2"
-      ],
-      "durationMs": 279440
     }
   },
   {
@@ -970,27 +887,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "The Show Must Go On",
-    "artist": "Queen",
-    "year": 1991,
-    "spotifyUri": "spotify:track:4GHk8YtewHGbk6HsVJ0mcT",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 72,
-    "top2000Title": "The Show Must Go On",
-    "top2000Artist": "Queen",
-    "top2000ListedYear": 1991,
-    "top2000Playback": {
-      "uri": "spotify:track:4GHk8YtewHGbk6HsVJ0mcT",
-      "title": "The Show Must Go On",
-      "artists": [
-        "Queen"
-      ],
-      "durationMs": 275648
-    }
-  },
-  {
     "title": "Uprising",
     "artist": "Muse",
     "year": 2009,
@@ -1117,27 +1013,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "Wuthering Heights",
-    "artist": "Kate Bush",
-    "year": 1978,
-    "spotifyUri": "spotify:track:5YSI1311X8t31PBjkBG4CZ",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 83,
-    "top2000Title": "Wuthering Heights",
-    "top2000Artist": "Kate Bush",
-    "top2000ListedYear": 1978,
-    "top2000Playback": {
-      "uri": "spotify:track:5YSI1311X8t31PBjkBG4CZ",
-      "title": "Wuthering Heights",
-      "artists": [
-        "Kate Bush"
-      ],
-      "durationMs": 268933
-    }
-  },
-  {
     "title": "Angels",
     "artist": "Robbie Williams",
     "year": 1997,
@@ -1220,48 +1095,6 @@ window.LIB_V2_TOP2000 = [
         "Olivia Dean"
       ],
       "durationMs": 339893
-    }
-  },
-  {
-    "title": "Knights Of Cydonia",
-    "artist": "Muse",
-    "year": 2006,
-    "spotifyUri": "spotify:track:7ouMYWpwJ422jRcDASZB7P",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 91,
-    "top2000Title": "Knights Of Cydonia (Albumversie)",
-    "top2000Artist": "Muse",
-    "top2000ListedYear": 2006,
-    "top2000Playback": {
-      "uri": "spotify:track:7ouMYWpwJ422jRcDASZB7P",
-      "title": "Knights of Cydonia",
-      "artists": [
-        "Muse"
-      ],
-      "durationMs": 366213
-    }
-  },
-  {
-    "title": "Blackbird",
-    "artist": "The Beatles",
-    "year": 1968,
-    "spotifyUri": "spotify:track:5jgFfDIR6FR0gvlA56Nakr",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 92,
-    "top2000Title": "Blackbird",
-    "top2000Artist": "The Beatles",
-    "top2000ListedYear": 1968,
-    "top2000Playback": {
-      "uri": "spotify:track:5jgFfDIR6FR0gvlA56Nakr",
-      "title": "Blackbird - Remastered 2009",
-      "artists": [
-        "The Beatles"
-      ],
-      "durationMs": 138386
     }
   },
   {
@@ -1391,27 +1224,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "The Scientist",
-    "artist": "Coldplay",
-    "year": 2002,
-    "spotifyUri": "spotify:track:75JFxkI2RXiU7L9VXzMkle",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 104,
-    "top2000Title": "The Scientist (Albumversie)",
-    "top2000Artist": "Coldplay",
-    "top2000ListedYear": 2002,
-    "top2000Playback": {
-      "uri": "spotify:track:75JFxkI2RXiU7L9VXzMkle",
-      "title": "The Scientist",
-      "artists": [
-        "Coldplay"
-      ],
-      "durationMs": 309600
-    }
-  },
-  {
     "title": "Let It Be",
     "artist": "The Beatles",
     "year": 1970,
@@ -1430,27 +1242,6 @@ window.LIB_V2_TOP2000 = [
         "The Beatles"
       ],
       "durationMs": 243026
-    }
-  },
-  {
-    "title": "Sonne",
-    "artist": "Rammstein",
-    "year": 2001,
-    "spotifyUri": "spotify:track:3gVhsZtseYtY1fMuyYq06F",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 110,
-    "top2000Title": "Sonne",
-    "top2000Artist": "Rammstein",
-    "top2000ListedYear": 2001,
-    "top2000Playback": {
-      "uri": "spotify:track:3gVhsZtseYtY1fMuyYq06F",
-      "title": "Sonne",
-      "artists": [
-        "Rammstein"
-      ],
-      "durationMs": 272440
     }
   },
   {
@@ -1476,27 +1267,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "Another Brick in the Wall, Pt. 2",
-    "artist": "Pink Floyd",
-    "year": 1979,
-    "spotifyUri": "spotify:track:7rPzEczIS574IgPaiPieS3",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 114,
-    "top2000Title": "Another Brick In The Wall",
-    "top2000Artist": "Pink Floyd",
-    "top2000ListedYear": 1979,
-    "top2000Playback": {
-      "uri": "spotify:track:7rPzEczIS574IgPaiPieS3",
-      "title": "Another Brick In The Wall, Pt. 2 - 2011 Remastered Version",
-      "artists": [
-        "Pink Floyd"
-      ],
-      "durationMs": 238946
-    }
-  },
-  {
     "title": "Paint It Black",
     "artist": "The Rolling Stones",
     "year": 1966,
@@ -1515,28 +1285,6 @@ window.LIB_V2_TOP2000 = [
         "The Rolling Stones"
       ],
       "durationMs": 202266
-    }
-  },
-  {
-    "title": "Die With A Smile",
-    "artist": "Lady Gaga & Bruno Mars",
-    "year": 2024,
-    "spotifyUri": "spotify:track:2plbrEY59IikOBgBGLjaoe",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 119,
-    "top2000Title": "Die With A Smile",
-    "top2000Artist": "Lady Gaga & Bruno Mars",
-    "top2000ListedYear": 2024,
-    "top2000Playback": {
-      "uri": "spotify:track:2plbrEY59IikOBgBGLjaoe",
-      "title": "Die With A Smile",
-      "artists": [
-        "Lady Gaga",
-        "Bruno Mars"
-      ],
-      "durationMs": 251667
     }
   },
   {
@@ -1582,24 +1330,24 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "Hey Jude",
-    "artist": "The Beatles",
-    "year": 1968,
-    "spotifyUri": "spotify:track:0aym2LBJBk9DAYuHHutrIl",
+    "title": "Riders On The Storm",
+    "artist": "The Doors",
+    "year": 1971,
+    "spotifyUri": "spotify:track:3DT90EuqEuIOGlb6bVKHMN",
     "genres": [
       "top2000"
     ],
-    "top2000Rank": 136,
-    "top2000Title": "Hey Jude",
-    "top2000Artist": "The Beatles",
-    "top2000ListedYear": 1968,
+    "top2000Rank": 134,
+    "top2000Title": "Riders On The Storm (Albumversie)",
+    "top2000Artist": "The Doors",
+    "top2000ListedYear": 1971,
     "top2000Playback": {
-      "uri": "spotify:track:0aym2LBJBk9DAYuHHutrIl",
-      "title": "Hey Jude - Remastered 2015",
+      "uri": "spotify:track:3DT90EuqEuIOGlb6bVKHMN",
+      "title": "Riders On The Storm - 2021 Remaster",
       "artists": [
-        "The Beatles"
+        "The Doors"
       ],
-      "durationMs": 425653
+      "durationMs": 436587
     }
   },
   {
@@ -1668,6 +1416,27 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
+    "title": "Total Eclipse Of The Heart",
+    "artist": "Bonnie Tyler",
+    "year": 1983,
+    "spotifyUri": "spotify:track:1VrfLrBviw9A6JzRoo3t2C",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 170,
+    "top2000Title": "Total Eclipse Of The Heart",
+    "top2000Artist": "Bonnie Tyler",
+    "top2000ListedYear": 1983,
+    "top2000Playback": {
+      "uri": "spotify:track:1VrfLrBviw9A6JzRoo3t2C",
+      "title": "Total Eclipse of the Heart",
+      "artists": [
+        "Bonnie Tyler"
+      ],
+      "durationMs": 418000
+    }
+  },
+  {
     "title": "Linger",
     "artist": "The Cranberries",
     "year": 1993,
@@ -1731,6 +1500,27 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
+    "title": "Where Is My Husband!",
+    "artist": "RAYE",
+    "year": 2025,
+    "spotifyUri": "spotify:track:55lijDD6OAjLFFUHU9tcDm",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 180,
+    "top2000Title": "Where Is My Husband!",
+    "top2000Artist": "RAYE",
+    "top2000ListedYear": 2025,
+    "top2000Playback": {
+      "uri": "spotify:track:55lijDD6OAjLFFUHU9tcDm",
+      "title": "WHERE IS MY HUSBAND!",
+      "artists": [
+        "RAYE"
+      ],
+      "durationMs": 197142
+    }
+  },
+  {
     "title": "Numb",
     "artist": "Linkin Park",
     "year": 2003,
@@ -1752,27 +1542,6 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
-    "title": "Kleine Jongen",
-    "artist": "André Hazes",
-    "year": 1990,
-    "spotifyUri": "spotify:track:6vzj8d0yOzg3ELH2T4u0CC",
-    "genres": [
-      "top2000"
-    ],
-    "top2000Rank": 184,
-    "top2000Title": "Kleine Jongen",
-    "top2000Artist": "André Hazes",
-    "top2000ListedYear": 1990,
-    "top2000Playback": {
-      "uri": "spotify:track:6vzj8d0yOzg3ELH2T4u0CC",
-      "title": "Kleine Jongen",
-      "artists": [
-        "Andre Hazes"
-      ],
-      "durationMs": 223133
-    }
-  },
-  {
     "title": "Come As You Are",
     "artist": "Nirvana",
     "year": 1991,
@@ -1791,6 +1560,27 @@ window.LIB_V2_TOP2000 = [
         "Nirvana"
       ],
       "durationMs": 218920
+    }
+  },
+  {
+    "title": "Nights In White Satin",
+    "artist": "The Moody Blues",
+    "year": 1967,
+    "spotifyUri": "spotify:track:6L5BZEcZmD6RBJnimzlyKr",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 195,
+    "top2000Title": "Nights In White Satin",
+    "top2000Artist": "The Moody Blues",
+    "top2000ListedYear": 1968,
+    "top2000Playback": {
+      "uri": "spotify:track:6L5BZEcZmD6RBJnimzlyKr",
+      "title": "Nights In White Satin - Single Version / Mono",
+      "artists": [
+        "The Moody Blues"
+      ],
+      "durationMs": 269106
     }
   },
   {
@@ -1836,6 +1626,27 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
+    "title": "Wind Of Change",
+    "artist": "Scorpions",
+    "year": 1990,
+    "spotifyUri": "spotify:track:3ovjw5HZZv43SxTwApooCM",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 203,
+    "top2000Title": "Wind Of Change",
+    "top2000Artist": "Scorpions",
+    "top2000ListedYear": 1991,
+    "top2000Playback": {
+      "uri": "spotify:track:3ovjw5HZZv43SxTwApooCM",
+      "title": "Wind Of Change",
+      "artists": [
+        "Scorpions"
+      ],
+      "durationMs": 312360
+    }
+  },
+  {
     "title": "Dochters",
     "artist": "Marco Borsato",
     "year": 2008,
@@ -1854,6 +1665,27 @@ window.LIB_V2_TOP2000 = [
         "Marco Borsato"
       ],
       "durationMs": 270506
+    }
+  },
+  {
+    "title": "Everybody Wants To Rule The World",
+    "artist": "Tears For Fears",
+    "year": 1985,
+    "spotifyUri": "spotify:track:4RvWPyQ5RL0ao9LPZeSouE",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 211,
+    "top2000Title": "Everybody Wants To Rule The World",
+    "top2000Artist": "Tears For Fears",
+    "top2000ListedYear": 1985,
+    "top2000Playback": {
+      "uri": "spotify:track:4RvWPyQ5RL0ao9LPZeSouE",
+      "title": "Everybody Wants To Rule The World",
+      "artists": [
+        "Tears For Fears"
+      ],
+      "durationMs": 251488
     }
   },
   {
@@ -1920,6 +1752,48 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
+    "title": "Three Little Birds",
+    "artist": "Bob Marley & The Wailers",
+    "year": 1977,
+    "spotifyUri": "spotify:track:7yFvSYKk3g5g8e7Ffl16ws",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 222,
+    "top2000Title": "Three Little Birds",
+    "top2000Artist": "Bob Marley & The Wailers",
+    "top2000ListedYear": 1977,
+    "top2000Playback": {
+      "uri": "spotify:track:7yFvSYKk3g5g8e7Ffl16ws",
+      "title": "Three Little Birds",
+      "artists": [
+        "Bob Marley & The Wailers"
+      ],
+      "durationMs": 180266
+    }
+  },
+  {
+    "title": "Nobody's Wife",
+    "artist": "Anouk",
+    "year": 1997,
+    "spotifyUri": "spotify:track:1Q0p30HuN1ADMX2CmPzIvO",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 252,
+    "top2000Title": "Nobody's Wife",
+    "top2000Artist": "Anouk",
+    "top2000ListedYear": 1997,
+    "top2000Playback": {
+      "uri": "spotify:track:1Q0p30HuN1ADMX2CmPzIvO",
+      "title": "Nobody's Wife",
+      "artists": [
+        "Anouk"
+      ],
+      "durationMs": 205733
+    }
+  },
+  {
     "title": "Boulevard Of Broken Dreams",
     "artist": "Green Day",
     "year": 2004,
@@ -1938,6 +1812,27 @@ window.LIB_V2_TOP2000 = [
         "Green Day"
       ],
       "durationMs": 260936
+    }
+  },
+  {
+    "title": "Dust In The Wind",
+    "artist": "Kansas",
+    "year": 1977,
+    "spotifyUri": "spotify:track:6zeE5tKyr8Nu882DQhhSQI",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 255,
+    "top2000Title": "Dust In The Wind",
+    "top2000Artist": "Kansas",
+    "top2000ListedYear": 1978,
+    "top2000Playback": {
+      "uri": "spotify:track:6zeE5tKyr8Nu882DQhhSQI",
+      "title": "Dust in the Wind",
+      "artists": [
+        "Kansas"
+      ],
+      "durationMs": 206266
     }
   },
   {
@@ -1983,6 +1878,48 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
+    "title": "Kryptonite",
+    "artist": "3 Doors Down",
+    "year": 2000,
+    "spotifyUri": "spotify:track:6ZOBP3NvffbU4SZcrnt1k6",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 347,
+    "top2000Title": "Kryptonite",
+    "top2000Artist": "3 Doors Down",
+    "top2000ListedYear": 2000,
+    "top2000Playback": {
+      "uri": "spotify:track:6ZOBP3NvffbU4SZcrnt1k6",
+      "title": "Kryptonite",
+      "artists": [
+        "3 Doors Down"
+      ],
+      "durationMs": 233933
+    }
+  },
+  {
+    "title": "Take Me To Church",
+    "artist": "Hozier",
+    "year": 2013,
+    "spotifyUri": "spotify:track:3dYD57lRAUcMHufyqn9GcI",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 426,
+    "top2000Title": "Take Me To Church",
+    "top2000Artist": "Hozier",
+    "top2000ListedYear": 2014,
+    "top2000Playback": {
+      "uri": "spotify:track:3dYD57lRAUcMHufyqn9GcI",
+      "title": "Take Me To Church",
+      "artists": [
+        "Hozier"
+      ],
+      "durationMs": 241688
+    }
+  },
+  {
     "title": "Ne Me Quitte Pas",
     "artist": "Jacques Brel",
     "year": 1959,
@@ -2004,6 +1941,27 @@ window.LIB_V2_TOP2000 = [
     }
   },
   {
+    "title": "Formidable",
+    "artist": "Stromae",
+    "year": 2013,
+    "spotifyUri": "spotify:track:2AMysGXOe0zzZJMtH3Nizb",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 451,
+    "top2000Title": "Formidable",
+    "top2000Artist": "Stromae",
+    "top2000ListedYear": 2013,
+    "top2000Playback": {
+      "uri": "spotify:track:2AMysGXOe0zzZJMtH3Nizb",
+      "title": "Formidable",
+      "artists": [
+        "Stromae"
+      ],
+      "durationMs": 213933
+    }
+  },
+  {
     "title": "Wake Me Up",
     "artist": "Avicii",
     "year": 2013,
@@ -2022,6 +1980,49 @@ window.LIB_V2_TOP2000 = [
         "Avicii"
       ],
       "durationMs": 247426
+    }
+  },
+  {
+    "title": "Little Lion Man",
+    "artist": "Mumford & Sons",
+    "year": 2009,
+    "spotifyUri": "spotify:track:73Q9QtpBJRUC3OUhLZXDSl",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 487,
+    "top2000Title": "Little Lion Man",
+    "top2000Artist": "Mumford & Sons",
+    "top2000ListedYear": 2010,
+    "top2000Playback": {
+      "uri": "spotify:track:73Q9QtpBJRUC3OUhLZXDSl",
+      "title": "Little Lion Man",
+      "artists": [
+        "Mumford & Sons"
+      ],
+      "durationMs": 247000
+    }
+  },
+  {
+    "title": "Feel Good Inc.",
+    "artist": "Gorillaz",
+    "year": 2005,
+    "spotifyUri": "spotify:track:0d28khcov6AiegSCpG5TuT",
+    "genres": [
+      "top2000"
+    ],
+    "top2000Rank": 518,
+    "top2000Title": "Feel Good Inc.",
+    "top2000Artist": "Gorillaz",
+    "top2000ListedYear": 2005,
+    "top2000Playback": {
+      "uri": "spotify:track:0d28khcov6AiegSCpG5TuT",
+      "title": "Feel Good Inc.",
+      "artists": [
+        "Gorillaz",
+        "De La Soul"
+      ],
+      "durationMs": 222640
     }
   },
   {
