@@ -149,13 +149,19 @@ async function suite(files) {
     const document={querySelector:s=>elements.get(s)||null,querySelectorAll:()=>[],addEventListener(){},createElement:()=>node("script"),head:{appendChild(){}}};
     return {document,elements,$:s=>{const el=elements.get(s);if(!el)throw Error("Missing element "+s);return el;}};
   }
-  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[]}={}){
+  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse}={}){
     const ui=dom(files["session.html"]),localStorage=store({[historyKey]:JSON.stringify(history),[recentKey]:JSON.stringify(recent)}),sessionStorage=store({"muziekmix.session.genres":JSON.stringify(selected)});
     let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null;
-    const calls=[],instances=[];
+    const calls=[],instances=[],apiCalls=[];
     const tracks=catalog || [1,2,3].map(n=>({title:"Song "+n,artist:"Artist",year:2000,genres,spotifyUri:"spotify:track:track"+n}));
     const window={TRACKS:tracks,location:{replace:u=>redirect=u,assign:u=>redirect=u},SpotifyApp:{hasSession:()=>true,hasRequiredScopes:()=>true,profile:async()=>({id:"user"}),token:async()=>"token",request:async(path,method,body)=>{
-      if(path.startsWith("/tracks/"))return {uri:"spotify:track:"+path.split("/").pop(),name:"Song",artists:[{name:"Artist"}],album:{id:"album",images:[]},duration_ms:180000};
+      apiCalls.push(path);
+      if(path.startsWith("/tracks/")){
+        const uri="spotify:track:"+path.split("/").pop();
+        const expected=tracks.find(t=>t.top2000Playback?.uri===uri)?.top2000Playback;
+        const response=expected?{uri,name:expected.title,artists:expected.artists.map(name=>({name})),album:{id:"album",images:[]},duration_ms:expected.durationMs}:{uri,name:"Song",artists:[{name:"Artist"}],album:{id:"album",images:[]},duration_ms:180000};
+        return trackResponse?trackResponse(uri,response):response;
+      }
       if(path.startsWith("/me/player/play")){
         calls.push(body.uris[0]);if(failPlay){failPlay=false;throw Object.assign(Error("Playback restricted"),{code:"SPOTIFY_PLAYBACK_FORBIDDEN"});}
         playState={paused:false,position:0,duration:180000,track_window:{current_track:{uri:body.uris[0]}}};
@@ -175,7 +181,7 @@ async function suite(files) {
     }}};
     const env={...ui,window,localStorage,sessionStorage,document:ui.document,setTimeout:(fn,ms)=>{const h={active:true};if(ms===18000&&blockReady||ms<1000)Promise.resolve().then(()=>{if(h.active)fn();});return h;},clearTimeout:h=>{if(h)h.active=false;},setInterval:()=>1,clearInterval:()=>{}};
     new Function(...Object.keys(env),files["session.js"])(...Object.values(env));
-    return {...ui,localStorage,sessionStorage,calls,instances,failNext(){failPlay=true;},unblock(){blockReady=false;},sdk:()=>currentSdk,redirect:()=>redirect,played:()=>JSON.parse(localStorage.getItem(historyKey)||"[]"),recent:()=>JSON.parse(localStorage.getItem(recentKey)||"[]")};
+    return {...ui,localStorage,sessionStorage,calls,instances,apiCalls,failNext(){failPlay=true;},unblock(){blockReady=false;},sdk:()=>currentSdk,redirect:()=>redirect,played:()=>JSON.parse(localStorage.getItem(historyKey)||"[]"),recent:()=>JSON.parse(localStorage.getItem(recentKey)||"[]")};
   }
   await test("Player init, failed play retries same song, double-next, reconnect and history",async()=>{
     const h=session();await flush();
@@ -305,6 +311,10 @@ async function suite(files) {
   await test("Top 2000 rank is revealed only for a Top 2000-only session",async()=>{
     const first={...makeTrack("numberOne","rock"),genres:["rock","top2000"],top2000Rank:1};
     const second={...makeTrack("numberTwo","top2000"),top2000Rank:1504};
+    for (const [t,char] of [[first,"A"],[second,"B"]]) {
+      t.spotifyUri="spotify:track:"+char.repeat(22);
+      t.top2000Playback={uri:t.spotifyUri,title:t.title,artists:[t.artist],durationMs:180000};
+    }
     const rankCatalog=[first,second];
     const expected=new Map([[first.spotifyUri,"Genres: Rock · Top 2000 (2026: plek 1)"],[second.spotifyUri,"Genre: Top 2000 (2026: plek 1504)"]]);
     const h=session({selected:["top2000"],catalog:rankCatalog});await flush();
@@ -339,6 +349,45 @@ async function suite(files) {
     ok(fallback.$("#trackGenres").hidden,"rank visible before fallback reveal");
     await fallback.$("#revealButton").fire();await flush();
     equal(fallback.$("#trackGenres").textContent,"Genre: Rock","rank leaked to unranked fallback");
+  });
+  await test("All 100 Top 2000 recordings reveal the exact official title and artist, original year and rank",async()=>{
+    const vm=require("node:vm"),context={window:{}};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","library/v2-top2000.js"),"utf8"),context);
+    for(const t of context.window.LIB_V2_TOP2000){
+      const h=session({selected:["top2000"],catalog:[t]});await flush();
+      await h.$("#startPlayback").fire();await flush();
+      equal(h.calls[0],t.top2000Playback.uri,"wrong recording: "+t.title);
+      await h.$("#revealButton").fire();await flush();
+      equal(h.$("#trackTitle").textContent,t.top2000Title,"wrong official title");
+      equal(h.$("#trackArtist").textContent,t.top2000Artist,"wrong official artist");
+      equal(h.$("#trackYear").textContent,String(t.year),"wrong original year");
+      equal(h.$("#trackGenres").textContent,"Genre: Top 2000 (2026: plek "+t.top2000Rank+")","wrong rank");
+      equal(h.played()[0],trackHistoryKey(t),"changed history identity");
+      ok(!h.apiCalls.some(x=>x.startsWith("/search")),"used free search");
+    }
+  });
+  await test("Top 2000 rejects incorrect and unavailable recordings without playing or recording history",async()=>{
+    const uri="spotify:track:"+"C".repeat(22), t={...makeTrack("checked","rock"),genres:["rock","top2000"],top2000Rank:454,top2000Title:"Official Title",top2000Artist:"Artist ft. Singer",year:2013,spotifyUri:uri,top2000Playback:{uri,title:"Checked Title",artists:["Artist"],durationMs:180000}};
+    for(const patch of [{name:"Wrong Song"},{artists:[{name:"Different Artist"}]},{duration_ms:120000},{uri:"spotify:track:"+"D".repeat(22)},{is_playable:false}]){
+      const h=session({selected:["top2000"],catalog:[t],trackResponse:(_,r)=>({...r,...patch})});await flush();
+      await h.$("#startPlayback").fire();await flush();
+      equal(h.calls.length,0,"incorrect song played");
+      equal(h.played().length,0,"incorrect song counted");
+      ok(!h.apiCalls.some(x=>x.startsWith("/search")),"used unsafe fallback search");
+    }
+    for(const selected of [["rock"],["alles"],["top2000","rock"]]){
+      const h=session({selected,catalog:[t]});await flush();
+      await h.$("#startPlayback").fire();await flush();
+      await h.$("#revealButton").fire();await flush();
+      equal(h.$("#trackTitle").textContent,t.top2000Title,"official answer changed by genre");
+      equal(h.$("#trackArtist").textContent,t.top2000Artist,"official artist changed by genre");
+      equal(h.$("#trackYear").textContent,String(t.year),"release year changed by genre");
+      equal(h.$("#trackGenres").textContent,"Genres: Rock · Top 2000","unexpected rank outside solo genre");
+    }
+    const relinked="spotify:track:"+"E".repeat(22);
+    const h=session({selected:["top2000"],catalog:[t],trackResponse:(_,r)=>({...r,uri:relinked,linked_from:{uri}})});await flush();
+    await h.$("#startPlayback").fire();await flush();
+    equal(h.calls[0],relinked,"verified Spotify relink rejected");
   });
   await test("Player initialization timeout is recoverable",async()=>{
     const h=session({stall:true});await flush();ok(!h.$("#retryPlayer").hidden,"timeout missing retry");ok(h.$("#startPlayback").disabled,"unready play enabled");ok(h.instances[0].disconnected,"stalled player not disconnected");

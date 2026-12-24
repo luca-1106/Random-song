@@ -119,8 +119,18 @@
       const existing = merged.get(key);
       existing.genres = [...new Set([...(existing.genres || []), ...(track.genres || [])])];
       if (!existing.spotifyUri && track.spotifyUri) existing.spotifyUri = track.spotifyUri;
-      if (Number.isInteger(track.top2000Rank)) existing.top2000Rank = track.top2000Rank;
-      if ((!existing.year || Number(track.year) < Number(existing.year)) && track.year) existing.year = track.year;
+      if (Number.isInteger(track.top2000Rank)) {
+        // De officiële antwoorden en gecontroleerde opname gelden ook als dit
+        // nummer via een ander genre is gekozen. De canonieke key blijft gelijk.
+        for (const field of ['top2000Rank', 'top2000Title', 'top2000Artist', 'top2000ListedYear', 'top2000Playback']) {
+          existing[field] = track[field];
+        }
+        existing.year = track.year;
+        existing.spotifyUri = track.spotifyUri;
+      } else if ((!existing.year || Number(track.year) < Number(existing.year)) && track.year) {
+        existing.year = track.year;
+        existing.spotifyUri = track.spotifyUri;
+      }
     }
   }
 

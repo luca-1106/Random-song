@@ -214,7 +214,30 @@
     const yearMatch = yearDifference === 0 ? 40 : yearDifference === 1 ? 30 : yearDifference === 2 ? 20 : yearDifference <= 5 ? 10 : 0;
     return titleMatch && artistMatch && !unwantedVersion && !extendedVersion ? titleMatch + artistMatch + yearMatch : -Infinity;
   }
+  // Een Top 2000-opname is vooraf vastgelegd aan de hand van Spotify-metadata.
+  // Geen vrije zoekopdracht of gok bij een ontbrekende/geblokkeerde opname.
+  function matchesTop2000Recording(item, expected) {
+    if (!item || item.is_playable === false || !expected || !/^spotify:track:[A-Za-z0-9]{22}$/.test(expected.uri)) return false;
+    if (!/^spotify:track:[A-Za-z0-9]{22}$/.test(item.uri || '')) return false;
+    const expectedId = expected.uri.slice(14);
+    const sameRecording = item.uri === expected.uri || item.linked_from?.uri === expected.uri || item.linked_from?.id === expectedId;
+    if (!sameRecording || !expected.title || !normaliseTitle(item.name) || normaliseTitle(item.name) !== normaliseTitle(expected.title)) return false;
+    const names = new Set((item.artists || []).map(a => normalise(a?.name)).filter(Boolean));
+    if (!Array.isArray(expected.artists) || !expected.artists.length || !expected.artists.every(name => names.has(normalise(name)))) return false;
+    return Number.isFinite(item.duration_ms) && Number.isFinite(expected.durationMs) &&
+      Math.abs(item.duration_ms - expected.durationMs) <= 5000;
+  }
   async function resolve(source) {
+    if (source.top2000Playback || (Number.isInteger(source.top2000Rank) && source.top2000Rank >= 1 && source.top2000Rank <= 2000)) {
+      const expected = source.top2000Playback;
+      if (expected && /^spotify:track:[A-Za-z0-9]{22}$/.test(expected.uri || '')) {
+        const exact = await window.SpotifyApp.request(`/tracks/${encodeURIComponent(expected.uri.slice(14))}`);
+        if (matchesTop2000Recording(exact, expected)) return exact;
+      }
+      const error = new Error(`De gecontroleerde Top 2000-opname is niet beschikbaar: ${source.top2000Title || source.title}.`);
+      error.code = 'TRACK_NOT_FOUND';
+      throw error;
+    }
     if (source.spotifyUri?.startsWith('spotify:track:')) {
       try {
         const exact = await window.SpotifyApp.request(`/tracks/${encodeURIComponent(source.spotifyUri.slice(14))}`);
@@ -244,11 +267,17 @@
     genreElement.textContent = labels.length ? `${labels.length === 1 ? 'Genre' : 'Genres'}: ${labels.join(' · ')}` : '';
     genreElement.hidden = true;
 
-    $('#trackTitle').textContent = sourceTrack.title;
+    const officialTitle = validRank && sourceTrack.top2000Title;
+    const officialArtist = validRank && sourceTrack.top2000Artist;
+    const titleElement = $('#trackTitle');
+    titleElement.textContent = officialTitle || sourceTrack.title;
+    titleElement.classList.toggle('official-top2000-title', Boolean(officialTitle));
     const artistElement = $('#trackArtist');
     const creditedArtists = (spotifyTrack.artists || []).map(artist => artist?.name).filter(Boolean);
-    const hasMultipleArtists = creditedArtists.length > 1;
-    artistElement.textContent = hasMultipleArtists ? creditedArtists.join(', ') : sourceTrack.artist;
+    const hasMultipleArtists = officialArtist
+      ? / & | ft\. | feat\. | featuring /i.test(officialArtist)
+      : creditedArtists.length > 1;
+    artistElement.textContent = officialArtist || (hasMultipleArtists ? creditedArtists.join(', ') : sourceTrack.artist);
     artistElement.classList.toggle('multiple-artists', hasMultipleArtists);
 
     const year = String(sourceTrack.year || spotifyTrack.album?.release_date || '').match(/\d{4}/)?.[0] || '';
