@@ -3,7 +3,9 @@
   const $ = selector => document.querySelector(selector);
   const tracks = Array.isArray(window.TRACKS) ? window.TRACKS.filter(track => track?.title && track?.artist) : [];
   const genreNames = { alles: 'Alles', pop: 'Pop', rock: 'Rock', nederlands: 'Nederlandstalig', guilty: 'Guilty Pleasures', yachterock: 'Yachtrock', soul: 'Soul & R&B', funkdisco: 'Funk & Disco', country: 'Country & Folk', gitaarmuziek: 'Gitaarmuziek', bluesjazzswing: 'Blues, Jazz & Swing', top2000: 'Top 2000', kerst: 'Kerstmuziek' };
-  const trackKey = track => `${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl');
+  // Dezelfde nummer-ID als in session.js, niet per genre.
+  const canonicalHistoryKey = value => typeof window.canonicalHistoryKey === 'function' ? window.canonicalHistoryKey(value) : value;
+  const trackKey = track => canonicalHistoryKey(`${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl'));
   const uniqueTracks = list => [...new Map(list.map(track => [trackKey(track), track])).values()];
   const libraryKeys = new Set(uniqueTracks(tracks).map(trackKey));
   let selectedGenres = ['alles'];
@@ -18,7 +20,7 @@
   const readHistory = () => {
     try {
       const parsed = JSON.parse(localStorage.getItem(historyStorageKey) || '[]');
-      return Array.isArray(parsed) ? [...new Set(parsed.filter(value => typeof value === 'string' && value))] : [];
+      return Array.isArray(parsed) ? [...new Set(parsed.filter(value => typeof value === 'string' && value).map(canonicalHistoryKey))] : [];
     } catch (_) {
       return [];
     }
@@ -279,6 +281,7 @@
   }
 
   $('#genreToggle').addEventListener('click', () => {
+    renderGenres();
     const menu = $('#genreMenu');
     menu.hidden = !menu.hidden;
     $('#genreToggle').setAttribute('aria-expanded', String(!menu.hidden));
@@ -307,6 +310,14 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeGenreMenu();
   });
+
+  // Ververs alle genretellingen tegelijk wanneer een ander tabblad
+  // afspeelgeschiedenis bijwerkt, of wanneer de startpagina terugkeert.
+  const refreshHistoryDisplay = () => { renderGenres(); renderHistoryStatus(); };
+  window.addEventListener('storage', event => {
+    if (event.key === historyStorageKey || event.key === null) refreshHistoryDisplay();
+  });
+  window.addEventListener('pageshow', refreshHistoryDisplay);
 
   $('#resetHistory').addEventListener('click', () => {
     try {
@@ -388,7 +399,7 @@
 
     sessionStorage.setItem('muziekmix.session.genres', JSON.stringify(selectedGenres));
     sessionStorage.removeItem('muziekmix.session.genre');
-    window.location.assign('session.html?v=multi-genre-1');
+    window.location.assign('session.html?v=preload-history-1');
   }));
 
   (async () => {

@@ -38,8 +38,8 @@ for (const page of ['index.html','session.html']) {
   }
   assert.ok(top.every(t=>t.includeInAll===true&&!t.genres.includes('kerst')),'Top 2000 missing from Alles or Christmas leaked in');
   const same=top.filter(t=>t.genres.length>1);
-  assert.equal(same.length,4);
-  assert.equal(top.filter(t=>t.genres.length===1).length,96);
+  assert.equal(same.length,5);
+  assert.equal(top.filter(t=>t.genres.length===1).length,95);
   const original=new Map(baseline.map(t=>[key(t),t]));
   const merged=new Map(all.map(t=>[key(t),t]));
   for (const t of baseline) {
@@ -50,11 +50,19 @@ for (const page of ['index.html','session.html']) {
     if (!newTrack.genres.includes('top2000')) assert.equal(newTrack.spotifyUri,t.spotifyUri,'Existing Spotify URI changed');
   }
   for(const t of same) assert.ok(original.has(key(t)),'Overlap does not preserve prior history key');
-  assert.equal(all.filter(t=>t.includeInAll).length,978);
+  assert.equal(all.filter(t=>t.includeInAll).length,977);
   assert.equal(all.filter(t=>t.genres.includes('kerst')).length,100);
   assert.ok(all.filter(t=>t.genres.includes('kerst')).every(t=>!t.includeInAll&&t.genres.length===1));
   assert.ok(new Set(raw.map(t=>t.artist)).size>=75);
   const byRank=rank=>rawByRank.get(rank);
+  const animals = top.find(t=>t.top2000Rank===161);
+  assert.deepEqual(Array.from(animals.genres).sort(),['bluesjazzswing','rock','top2000']);
+  assert.equal(animals.title,'House of the Rising Sun');
+  assert.equal(animals.top2000Title,'The House Of The Rising Sun');
+  assert.equal(all.filter(t=>t.artist==='The Animals'&&/house of the rising sun/i.test(t.title)).length,1);
+  const canonicalize = load(true).canonicalHistoryKey;
+  assert.equal(canonicalize('the house of the rising sun\u0000the animals'),key(animals));
+  assert.equal(canonicalize('house of the rising sun\u0000the animals'),key(animals));
   assert.equal(byRank(77).top2000Title,'Running Up That Hill (Albumversie)');
   assert.equal(byRank(454).top2000Artist,'Avicii ft. Aloe Blacc');
   assert.equal(byRank(134).top2000Title,'Riders On The Storm (Albumversie)');
@@ -86,6 +94,6 @@ for (const page of ['index.html','session.html']) {
   assert.deepEqual([...credits].filter(([,n])=>n===2).map(([name])=>name).sort(),[...exceptions].sort());
   assert.equal(new Set(raw.map(t=>t.top2000Artist)).size,96);
   for (const [lo,hi,count] of periods) assert.equal(top.filter(t=>t.year>=lo&&t.year<=hi).length,count);
-  console.log(page+': 100 Top 2000, 4 gedeelde historie-keys, 96 nieuwe opnamen, 978 in Alles; controles geslaagd.');
+  console.log(page+': 100 Top 2000, 5 gedeelde historie-keys, 95 nieuwe opnamen, 977 in Alles; controles geslaagd.');
 }
 assert.ok(read('index.html').includes('value="top2000"'));

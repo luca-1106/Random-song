@@ -22,6 +22,19 @@
     .trim();
   const trackKey = (artist, title) => `${normalize(artist)}\u0000${normalize(title)}`;
 
+  // Geverifieerde titelschrijfvarianten van één en dezelfde opname. Niet
+  // generiek lidwoorden of versieaanduidingen verwijderen: verschillende
+  // songs/uitvoeringen moeten afzonderlijk kunnen blijven bestaan.
+  const recordingAliases = new Map([
+    [trackKey('The Animals', 'The House Of The Rising Sun'),
+     trackKey('The Animals', 'House of the Rising Sun')]
+  ]);
+  const recordingKey = (artist, title) => {
+    const normal = trackKey(artist, title);
+    return recordingAliases.get(normal) || normal;
+  };
+  const historyKey = track => `${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl');
+
   // Deze tracks blijven volledig beschikbaar binnen hun eigen genre(s), maar
   // worden uit "Alles" gehouden om de jaardistributie gelijkmatiger te maken.
   // De selectie is bewust gecureerd: in piekjaren blijven bekende hits én
@@ -111,7 +124,7 @@
   for (const list of lists) {
     for (const track of (Array.isArray(list) ? list : [])) {
       if (!track?.title || !track?.artist) continue;
-      const key = trackKey(track.artist, track.title);
+      const key = recordingKey(track.artist, track.title);
       if (!merged.has(key)) {
         merged.set(key, { ...track, genres: [...new Set(track.genres || [])] });
         continue;
@@ -133,6 +146,17 @@
       }
     }
   }
+
+  // Oude historie kan nog de officiële Top 2000-titel of een andere
+  // schrijfvariant bevatten. Herleid die tot de bestaande canonieke ID,
+  // voor zowel Alles/genres als de laatste 100 afspeelbeurten.
+  const historyByRecording = new Map([...merged].map(([key, track]) => [key, historyKey(track)]));
+  window.canonicalHistoryKey = value => {
+    if (typeof value !== 'string') return value;
+    const separator = value.indexOf('\u0000');
+    if (separator < 0) return value;
+    return historyByRecording.get(recordingKey(value.slice(separator + 1), value.slice(0, separator))) || value;
+  };
 
   window.TRACKS = [...merged.entries()].map(([key, track]) => ({
     ...track,

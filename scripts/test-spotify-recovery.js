@@ -149,13 +149,13 @@ async function suite(files) {
     const document={querySelector:s=>elements.get(s)||null,querySelectorAll:()=>[],addEventListener(){},createElement:()=>node("script"),head:{appendChild(){}}};
     return {document,elements,$:s=>{const el=elements.get(s);if(!el)throw Error("Missing element "+s);return el;}};
   }
-  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse,playbackResponse,playbackApiResponse}={}){
+  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse,playbackResponse,playbackApiResponse,canonicalize}={}){
     const ui=dom(files["session.html"]),localStorage=store({[historyKey]:JSON.stringify(history),[recentKey]:JSON.stringify(recent)}),sessionStorage=store({"muziekmix.session.genres":JSON.stringify(selected)});
     let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null,clock=0;
     class SessionDate extends Date { static now(){return clock;} }
     const calls=[],instances=[],apiCalls=[];
     const tracks=catalog || [1,2,3].map(n=>({title:"Song "+n,artist:"Artist",year:2000,genres,spotifyUri:"spotify:track:track"+n}));
-    const window={TRACKS:tracks,location:{replace:u=>redirect=u,assign:u=>redirect=u},SpotifyApp:{hasSession:()=>true,hasRequiredScopes:()=>true,profile:async()=>({id:"user"}),token:async()=>"token",request:async(path,method,body)=>{
+    const window={TRACKS:tracks,canonicalHistoryKey:canonicalize,location:{replace:u=>redirect=u,assign:u=>redirect=u},SpotifyApp:{hasSession:()=>true,hasRequiredScopes:()=>true,profile:async()=>({id:"user"}),token:async()=>"token",request:async(path,method,body)=>{
       apiCalls.push(path);
       if(path.startsWith("/tracks/")){
         const uri="spotify:track:"+path.split("/").pop();
@@ -505,6 +505,153 @@ async function suite(files) {
     }
     equal(new Set(h.calls).size,100,"duplicate playback in full Top 2000 session");
     equal(h.recent().length,100,"last 100 history incorrect");
+  });
+  const requestedTrackIds = h => h.apiCalls.filter(p=>p.startsWith("/tracks/")).map(p=>p.split("/").pop());
+  const preloadCatalog = ["first","second","third"].map(title=>makeTrack(title,"rock"));
+  await test("The next recording is resolved during playback and reused, without playback or history advance",async()=>{
+    const h=session({catalog:preloadCatalog});await flush();
+    equal(requestedTrackIds(h).length,1,"first track not prepared");
+    await h.$("#startPlayback").fire();await flush();
+    const ids=requestedTrackIds(h);
+    equal(ids.length,2,"next metadata not preloaded");
+    const reserved=ids[1];
+    ok(ids[0]!==reserved,"preloaded current track");
+    equal(h.calls.length,1,"lookahead started audio");
+    equal(h.played().length,1,"lookahead marked played");
+    equal(h.recent().length,1,"lookahead changed recent history");
+    await h.$("#nextButton").fire();await flush();
+    equal(h.calls[1],"spotify:track:"+reserved,"foreground did not reuse prepared recording");
+    equal(requestedTrackIds(h).filter(id=>id===reserved).length,1,"duplicate metadata lookup");
+    equal(h.played().length,2,"second song not counted exactly once");
+    await h.$("#nextButton").fire();await flush();
+    equal(new Set(h.calls).size,3,"duplicate session recording");
+    equal(h.recent().length,3,"recent history not exactly three plays");
+  });
+  await test("Clicking Next during a slow preload joins the same request",async()=>{
+    let release,lookups=0;
+    const h=session({catalog:preloadCatalog,trackResponse:(uri,r)=>{
+      if(++lookups===2)return new Promise(resolve=>{release=()=>resolve(r);});
+      return r;
+    }});await flush();
+    await h.$("#startPlayback").fire();await flush();
+    ok(release,"second recording was not requested in background");
+    const reserved=requestedTrackIds(h)[1];
+    const next=h.$("#nextButton").fire();await flush();
+    equal(h.calls.length,1,"played before metadata resolved");
+    equal(requestedTrackIds(h).filter(id=>id===reserved).length,1,"started a second request for the same recording");
+    release();await next;await flush();
+    equal(h.calls[1],"spotify:track:"+reserved,"preload result not reused");
+    equal(h.played().length,2,"slow preload counted incorrectly");
+  });
+  await test("A temporary lookahead failure stays silent and normal next still works",async()=>{
+    let lookups=0;
+    const h=session({catalog:preloadCatalog,trackResponse:(uri,r)=>{
+      if(++lookups===2)throw Object.assign(Error("Temporary failure"),{code:"SPOTIFY_TEMPORARY"});
+      return r;
+    }});await flush();
+    await h.$("#startPlayback").fire();await flush();
+    ok(h.$("#errorMessage").hidden,"background error interrupted current song");
+    equal(h.played().length,1,"failed preload marked history");
+    await h.$("#nextButton").fire();await flush();
+    equal(h.played().length,2,"failed preload blocked next");
+    ok(h.calls[0]!==h.calls[1],"failed preload replayed current song");
+  });
+  await test("The genre choice is not opened until Next is clicked, after which selection respects the choice",async()=>{
+    const fresh=makeTrack("fresh","rock"),old=makeTrack("old","rock"),other=makeTrack("other","pop");
+    const h=session({catalog:[fresh,old,other],history:[trackHistoryKey(old)]});await flush();
+    await h.$("#startPlayback").fire();await flush();
+    equal(h.calls[0],fresh.spotifyUri,"wrong fresh track");
+    ok(!h.$("#genreChoiceDialog").open,"preload opened genre dialog");
+    equal(h.apiCalls.filter(p=>p.startsWith("/tracks/")).length,1,"lookahead chose before user decision");
+    const next=h.$("#nextButton").fire();await flush();
+    ok(h.$("#genreChoiceDialog").open,"expected genre decision missing");
+    await h.$("#stayInGenres").fire();await next;await flush();
+    equal(h.calls[1],old.spotifyUri,"stay choice overridden");
+    equal(h.played().length,2,"historical track should not inflate unique history");
+    await h.$("#nextButton").fire();await flush();
+    equal(h.calls[2],other.spotifyUri,"fallback did not use remaining global fresh recording");
+  });
+  await test("Preloaded and initial pending recordings are revalidated against history from another tab",async()=>{
+    for(const beforeFirstClick of [true,false]){
+      const h=session({catalog:preloadCatalog});await flush();
+      if(!beforeFirstClick){await h.$("#startPlayback").fire();await flush();}
+      const reserved=requestedTrackIds(h).at(-1);
+      const playedElsewhere=preloadCatalog.find(t=>t.spotifyUri==="spotify:track:"+reserved);
+      h.localStorage.setItem(historyKey,JSON.stringify([...h.played(),trackHistoryKey(playedElsewhere)]));
+      h.localStorage.setItem(recentKey,JSON.stringify([...h.recent(),trackHistoryKey(playedElsewhere)]));
+      await h.$(beforeFirstClick?"#startPlayback":"#nextButton").fire();await flush();
+      ok(h.calls.at(-1)!==playedElsewhere.spotifyUri,"stale prepared track already played elsewhere was repeated");
+    }
+  });
+
+  // Exercise the real compiled catalogue, including the official Top 2000
+  // title variant, not only synthetic two-genre fixtures.
+  const realWindow={};
+  for(const [,file] of files["index.html"].matchAll(/<script src="(library\/v2-[^"?]+\.js)/g)) {
+    new Function("window",fs.readFileSync(path.join(__dirname,"..",file),"utf8"))(realWindow);
+  }
+  const realCatalog=realWindow.TRACKS;
+  const canonicalize=realWindow.canonicalHistoryKey;
+  function homeAPI(catalog,history){
+    const marker="\n  function renderGenres()";
+    const code=files["app.js"].slice(0,files["app.js"].indexOf(marker))+"\n  return {availableCount,poolForGenres,currentPlayedHistory};\n})();";
+    return new Function("window","localStorage","return "+code)(
+      {TRACKS:catalog,canonicalHistoryKey:canonicalize,SpotifyApp:{connectionIssue:()=>""}},
+      store({[historyKey]:JSON.stringify(history)})
+    );
+  }
+  await test("All real shared catalogue entries use one global history across every genre and Alles",async()=>{
+    const shared=realCatalog.filter(t=>t.genres.length>1);
+    equal(shared.length,50,"unexpected shared-recording count");
+    equal(shared.reduce((count,t)=>count+t.genres.length-1,0),51,"unexpected overlap count");
+    const ids=realCatalog.filter(t=>t.spotifyUri).map(t=>t.spotifyUri);
+    equal(new Set(ids).size,ids.length,"same Spotify ID listed separately");
+    const before=homeAPI(realCatalog,[]);
+    for (const t of shared) {
+      // The mock has fixed URI lookups but does not contact Spotify.
+      const track=t.spotifyUri?t:{...t,spotifyUri:"spotify:track:shared"};
+      for (const playedVia of t.genres) {
+        const first=session({selected:[playedVia],catalog:[track],canonicalize});await flush();
+        await first.$("#startPlayback").fire();await flush();
+        equal(first.played().length,1,"shared track not recorded");
+        const after=homeAPI(realCatalog,first.played());
+        for(const g of t.genres)equal(after.availableCount([g]),before.availableCount([g])-1,"shared count remained available in "+g);
+        equal(after.availableCount(t.genres),before.availableCount(t.genres)-1,"multiselect counted shared track twice");
+        if(t.includeInAll)equal(after.availableCount(["alles"]),before.availableCount(["alles"])-1,"Alles not updated");
+        for (const nextGenre of t.genres.filter(g=>g!==playedVia)) {
+          const fresh=makeTrack("fresh-test",nextGenre);
+          const next=session({selected:[nextGenre],catalog:[track,fresh],history:first.played(),recent:first.recent(),canonicalize});await flush();
+          await next.$("#startPlayback").fire();await flush();
+          equal(next.calls[0],fresh.spotifyUri,"shared recording reappeared in "+nextGenre);
+        }
+      }
+    }
+  });
+  await test("The Animals title aliases merge all three genres and respect existing history, including Alles",async()=>{
+    const animals=realCatalog.find(t=>t.top2000Rank===161);
+    equal(realCatalog.filter(t=>t.artist==="The Animals"&&/house of the rising sun/i.test(t.title)).length,1,"Animals duplicate survived");
+    equal(animals.genres.length,3,"Animals lost a genre");
+    const oldKeys=["house of the rising sun\u0000the animals","the house of the rising sun\u0000the animals"];
+    const before=homeAPI(realCatalog,[]);
+    for(const history of [[oldKeys[0]],[oldKeys[1]],oldKeys]){
+      const after=homeAPI(realCatalog,history);
+      equal(after.currentPlayedHistory().length,1,"old aliases inflate unique history");
+      for(const genre of ["rock","top2000","bluesjazzswing","alles"]){
+        equal(after.availableCount([genre]),before.availableCount([genre])-1,"old alias remains available in "+genre);
+        const fresh=makeTrack("fresh-animal-test",genre==="alles"?"rock":genre);
+        const h=session({selected:[genre],catalog:[animals,fresh],history,recent:history,canonicalize});await flush();
+        await h.$("#startPlayback").fire();await flush();
+        equal(h.calls[0],fresh.spotifyUri,"historical animal song selected before fresh recording");
+      }
+    }
+    const h=session({selected:["alles"],catalog:[animals,makeTrack("one","rock"),makeTrack("two","top2000")],canonicalize});await flush();
+    for(let i=0;i<3;i++){await h.$(i?"#nextButton":"#startPlayback").fire();await flush();}
+    equal(h.calls.filter(uri=>uri===animals.spotifyUri).length,1,"Animals played twice in Alles");
+    equal(h.played().length,3,"incorrect Alles history");
+    const ranked=session({selected:["top2000"],catalog:[animals],canonicalize});await flush();
+    await ranked.$("#startPlayback").fire();await flush();await ranked.$("#revealButton").fire();await flush();
+    equal(ranked.$("#trackTitle").textContent,"The House Of The Rising Sun","official title lost");
+    ok(ranked.$("#trackGenres").textContent.includes("Top 2000 (2026: plek 161)"),"official rank lost");
   });
   await test("Player initialization timeout is recoverable",async()=>{
     const h=session({stall:true});await flush();ok(!h.$("#retryPlayer").hidden,"timeout missing retry");ok(h.$("#startPlayback").disabled,"unready play enabled");ok(h.instances[0].disconnected,"stalled player not disconnected");

@@ -21,7 +21,9 @@
   const sourceTracks = Array.isArray(window.TRACKS) ? window.TRACKS.filter(track =>
     track?.title && track?.artist && (christmasSelected || !(track.genres || [track.genre]).includes('kerst'))
   ) : [];
-  const key = track => `${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl');
+  // Eén canonieke sleutel per nummer, onafhankelijk van het gekozen genre.
+  const canonicalHistoryKey = value => typeof window.canonicalHistoryKey === 'function' ? window.canonicalHistoryKey(value) : value;
+  const key = track => canonicalHistoryKey(`${track.title}\u0000${track.artist}`.toLocaleLowerCase('nl'));
   const historyStorageKey = 'muziekmix.playedHistory.v1';
   const recentHistoryStorageKey = 'muziekmix.recentPlaybackHistory.v1';
   let memoryHistory = [];
@@ -30,7 +32,7 @@
     try {
       const parsed = JSON.parse(localStorage.getItem(historyStorageKey) || '[]');
       if (!Array.isArray(parsed)) return [...memoryHistory];
-      const clean = [...new Set(parsed.filter(value => typeof value === 'string' && value))];
+      const clean = [...new Set(parsed.filter(value => typeof value === 'string' && value).map(canonicalHistoryKey))];
       memoryHistory = clean;
       return [...clean];
     } catch (_) {
@@ -38,7 +40,7 @@
     }
   };
   const writeHistory = history => {
-    const clean = [...new Set(history.filter(value => typeof value === 'string' && value))];
+    const clean = [...new Set(history.filter(value => typeof value === 'string' && value).map(canonicalHistoryKey))];
     memoryHistory = clean;
     try { localStorage.setItem(historyStorageKey, JSON.stringify(clean)); } catch (_) {}
   };
@@ -52,7 +54,7 @@
       }
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [...memoryRecentHistory];
-      const clean = parsed.filter(value => typeof value === 'string' && value).slice(-100);
+      const clean = parsed.filter(value => typeof value === 'string' && value).map(canonicalHistoryKey).slice(-100);
       memoryRecentHistory = clean;
       return [...clean];
     } catch (_) {
@@ -60,10 +62,13 @@
     }
   };
   const writeRecentHistory = history => {
-    const clean = history.filter(value => typeof value === 'string' && value).slice(-100);
+    const clean = history.filter(value => typeof value === 'string' && value).map(canonicalHistoryKey).slice(-100);
     memoryRecentHistory = clean;
     try { localStorage.setItem(recentHistoryStorageKey, JSON.stringify(clean)); } catch (_) {}
   };
+  // Controleer ook een al voorbereide keuze tegen veranderingen in de
+  // globale historie (bijvoorbeeld vanuit een ander tabblad).
+  const historyStamp = () => JSON.stringify([readHistory(), readRecentHistory()]);
   const rememberPlayed = track => {
     const trackKey = key(track);
 
@@ -138,6 +143,7 @@
   let selectedHistoryChoice = startedWithNoFreshSelected ? 'stay' : '';
   let noticeTimer;
   let actionInProgress = false;
+  let lookaheadJob = null;
   let spotifyAccessLossHandled = false;
   const spotifyIssueStorageKey = 'muziekmix.spotify.connectionIssue';
   let player, browserDeviceId = '', pendingTrack, currentTrack, playerState, stateUpdatedAt = 0, used = new Set(), unavailable = new Set(), isPlaying = false, progressTimer;
@@ -415,11 +421,31 @@
     .sort((a, b) => a.score - b.score || a.genre.localeCompare(b.genre))
     .map(item => item.genre);
 
+  // De voorgeladen opname mag alleen worden gebruikt als ze nog in de
+  // actuele prioriteitspool zit. Een preload verandert geen historie,
+  // sessiestatus, genrekeuze, of Spotify-afspeelstatus.
   const pickResolved = async candidates => {
+    const stamp = historyStamp();
+    const previous = lookaheadJob;
+    lookaheadJob = null;
+    const queued = previous && candidates.find(source => key(source) === key(previous.source));
+    if (queued) {
+      const result = await previous.promise;
+      if (sessionLeaving || stamp !== historyStamp()) return false;
+      if (result.spotify) {
+        pendingTrack = { source: queued, spotify: result.spotify, historyStamp: stamp };
+        return true;
+      }
+      if (result.error?.code === 'TRACK_NOT_FOUND') unavailable.add(key(queued));
+      else if (isSpotifyAccessError(result.error)) throw result.error;
+      // Bij een tijdelijke preloadfout blijft de gewone voorgrondroute werken.
+    }
     for (const source of candidates) {
+      if (unavailable.has(key(source))) continue;
       try {
         const spotify = await resolve(source);
-        pendingTrack = { source, spotify };
+        if (sessionLeaving || stamp !== historyStamp()) return false;
+        pendingTrack = { source, spotify, historyStamp: stamp };
         return true;
       } catch (error) {
         if (error.code !== 'TRACK_NOT_FOUND') throw error;
@@ -429,8 +455,75 @@
     return false;
   };
 
+  function primaryRepeatCandidates(historySet, recent100) {
+    const primaryPool = tracksForGenres(selectedGenres);
+    const primaryFresh = preferOutsideRecent100(freshFrom(primaryPool, historySet));
+    const primaryUnused = repeatCandidatesFrom(primaryPool, new Set());
+    const primaryNonRecent = primaryUnused.filter(track => !recent100.has(key(track)));
+    return primaryFresh.length ? primaryFresh
+      : (primaryNonRecent.length ? shuffle(primaryNonRecent) : primaryUnused);
+  }
+
+  function shouldAskGenreChoice(historySet) {
+    return activeGenres.size === initialGenres.length && !expandedAllMode &&
+      !freshFrom(tracksForGenres(selectedGenres), historySet).length &&
+      selectedSessionUnused().length > 0 &&
+      freshFrom(sourceTracks, historySet).length > 0 &&
+      !selectedHistoryChoice;
+  }
+
+  function lookaheadCandidates() {
+    const historySet = new Set(readHistory());
+    const recent100 = new Set(readRecentHistory());
+    if (!repeatMode) {
+      const fresh = freshFrom(tracks, historySet);
+      if (fresh.length) return preferOutsideRecent100(fresh);
+      // Een eventueel keuzevenster hoort pas bij de volgende klik.
+      if (shouldAskGenreChoice(historySet)) return [];
+      if (selectedHistoryChoice === 'stay' &&
+          activeGenres.size === initialGenres.length && !expandedAllMode) {
+        const historical = selectedSessionUnused().filter(track => historySet.has(key(track)));
+        if (historical.length) return preferOutsideRecent100(historical);
+      }
+      if (!selectedGenres.includes('alles')) {
+        const nextGenre = closestGenreWithFreshTracks(historySet);
+        if (nextGenre) return preferOutsideRecent100(freshFrom(tracksForGenre(nextGenre), historySet));
+      }
+      const globalFresh = freshFrom(sourceTracks, historySet);
+      if (globalFresh.length) return preferOutsideRecent100(globalFresh);
+    }
+
+    // Ook na het vrijgeven van eerder gespeelde nummers volgen we dezelfde
+    // prioriteiten als prepareRepeatTrack. De voorgrond valideert opnieuw.
+    const primary = primaryRepeatCandidates(historySet, recent100);
+    if (primary.length) return primary;
+    if (selectedGenres.includes('alles')) {
+      const other = repeatCandidatesFrom(sourceTracks.filter(track => track.includeInAll === false), recent100);
+      if (other.length) return other;
+    } else {
+      for (const genre of repeatFallbackOrder()) {
+        const candidates = repeatCandidatesFrom(tracksForGenre(genre), recent100);
+        if (candidates.length) return candidates;
+      }
+    }
+    const anywhere = repeatCandidatesFrom(sourceTracks, recent100);
+    if (anywhere.length) return anywhere;
+    const unused = shuffle(sourceTracks.filter(track => !unavailable.has(key(track)) && !used.has(key(track))));
+    return unused.length ? unused : repeatCandidatesFrom(sourceTracks, recent100, true);
+  }
+
+  function preloadNextTrack() {
+    if (sessionLeaving || !playerReady || !currentTrack || pendingTrack || lookaheadJob) return;
+    const source = lookaheadCandidates()[0];
+    if (!source) return;
+    // Maximaal één lookahead; alleen metadata, geen Spotify queue/play en
+    // geen zichtbare informatie over het volgende nummer.
+    const promise = resolve(source).then(spotify => ({ spotify }), error => ({ error }));
+    lookaheadJob = { source, promise };
+  }
+
   async function prepareRepeatTrack() {
-    while (true) {
+    while (!sessionLeaving) {
       const history = readHistory();
       const historySet = new Set(history);
       const recent100 = new Set(readRecentHistory());
@@ -440,16 +533,7 @@
       // afspeelgeschiedenis staan altijd absolute voorrang. Pas daarna komen
       // eerder gespeelde nummers aan bod. Binnen de gekozen genres geldt de
       // laatste-100-regel niet; wel mag een nummer maar één keer per sessie.
-      const primaryFresh = preferOutsideRecent100(primaryPool.filter(track =>
-        !used.has(key(track)) &&
-        !unavailable.has(key(track)) &&
-        !historySet.has(key(track))
-      ));
-      const primaryUnused = repeatCandidatesFrom(primaryPool, new Set());
-      const primaryNonRecent = primaryUnused.filter(track => !recent100.has(key(track)));
-      const primaryCandidates = primaryFresh.length
-        ? primaryFresh
-        : (primaryNonRecent.length ? shuffle(primaryNonRecent) : primaryUnused);
+      const primaryCandidates = primaryRepeatCandidates(historySet, recent100);
 
       if (primaryCandidates.length) {
         if (repeatSource && repeatSource !== 'primary') {
@@ -541,7 +625,7 @@
   async function prepareTrack() {
     if (repeatMode) return prepareRepeatTrack();
 
-    while (true) {
+    while (!sessionLeaving) {
       const history = readHistory();
       const historySet = new Set(history);
       const fresh = freshFrom(tracks, historySet);
@@ -556,17 +640,7 @@
       // een keuze opleveren. Begon de sessie al met 0 nieuwe nummers, dan
       // blijft de app bewust in de gekozen genres zonder keuzevenster.
       const stillInOriginalPool = activeGenres.size === initialGenres.length && !expandedAllMode;
-      const selectedUnused = selectedSessionUnused();
-      const selectedFresh = freshFrom(tracksForGenres(selectedGenres), historySet);
-      const globallyFresh = freshFrom(sourceTracks, historySet);
-
-      if (
-        stillInOriginalPool &&
-        !selectedFresh.length &&
-        selectedUnused.length &&
-        globallyFresh.length &&
-        !selectedHistoryChoice
-      ) {
+      if (shouldAskGenreChoice(historySet)) {
         const nextGenre = selectedGenres.includes('alles') ? '' : closestGenreWithFreshTracks(historySet);
         const nextLabel = nextGenre ? genreNames[nextGenre] : 'nieuwe muziek';
         selectedHistoryChoice = await askSelectedGenreHistoryChoice(nextLabel);
@@ -634,6 +708,7 @@
   }
   function disconnectPlayer() {
     playerGeneration++;
+    lookaheadJob = null;
     playerReady = false;
     browserDeviceId = '';
     if (currentTrack) {
@@ -914,7 +989,11 @@
   }
   async function playPending() {
     await activatePlayer();
-    if (!pendingTrack) await prepareTrack();
+    while (!sessionLeaving && (!pendingTrack || pendingTrack.historyStamp !== historyStamp())) {
+      pendingTrack = null;
+      await prepareTrack();
+    }
+    if (sessionLeaving || !pendingTrack) return;
     try {
       await startTrack(pendingTrack.spotify);
     } catch (error) {
@@ -955,6 +1034,7 @@
     $('.player-card').classList.remove('awaiting-playback');
     setPauseButton('pause','Pauzeer');
     setStatus('Sessie actief',`${used.size} unieke nummers afgespeeld.`,true);
+    preloadNextTrack();
   }
   async function nextTrackFromButton() {
     const button = $('#nextButton');
@@ -1000,6 +1080,7 @@
       setStatus('Klaar om af te spelen','Tik op de playknop om het eerste nummer te starten.');
     } else {
       setStatus('Spotify opnieuw verbonden','Hervat het nummer of ga verder met het volgende nummer.');
+      preloadNextTrack();
     }
   }
   function leaveSession() {
