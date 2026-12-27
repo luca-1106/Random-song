@@ -149,11 +149,11 @@ async function suite(files) {
     const document={querySelector:s=>elements.get(s)||null,querySelectorAll:()=>[],addEventListener(){},createElement:()=>node("script"),head:{appendChild(){}}};
     return {document,elements,$:s=>{const el=elements.get(s);if(!el)throw Error("Missing element "+s);return el;}};
   }
-  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse,playbackResponse,playbackApiResponse,canonicalize}={}){
+  function session({stall=false,genres=["rock"],selected=["rock"],catalog,history=[],recent=[],trackResponse,playbackResponse,playbackApiResponse,canonicalize,deviceResponse,playRequest,transferResponse}={}){
     const ui=dom(files["session.html"]),localStorage=store({[historyKey]:JSON.stringify(history),[recentKey]:JSON.stringify(recent)}),sessionStorage=store({"muziekmix.session.genres":JSON.stringify(selected)});
-    let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null,clock=0;
+    let currentSdk=null,failPlay=false,blockReady=stall,redirect="",playState=null,clock=0,activeDevice="",deviceChecks=0;
     class SessionDate extends Date { static now(){return clock;} }
-    const calls=[],instances=[],apiCalls=[];
+    const calls=[],instances=[],apiCalls=[],transferCalls=[];
     const tracks=catalog || [1,2,3].map(n=>({title:"Song "+n,artist:"Artist",year:2000,genres,spotifyUri:"spotify:track:track"+n}));
     const window={TRACKS:tracks,canonicalHistoryKey:canonicalize,location:{replace:u=>redirect=u,assign:u=>redirect=u},SpotifyApp:{hasSession:()=>true,hasRequiredScopes:()=>true,profile:async()=>({id:"user"}),token:async()=>"token",request:async(path,method,body)=>{
       apiCalls.push(path);
@@ -163,8 +163,21 @@ async function suite(files) {
         const response=expected?{uri,name:expected.title,artists:expected.artists.map(name=>({name})),album:{id:"album",images:[]},duration_ms:expected.durationMs}:{uri,name:"Song",artists:[{name:"Artist"}],album:{id:"album",images:[]},duration_ms:180000};
         return trackResponse?trackResponse(uri,response):response;
       }
+      if(path==="/me/player/devices"){
+        const device="device-"+instances.length;
+        const context={device,activeDevice,checks:++deviceChecks,instances:instances.length,playCalls:calls.length,transfers:transferCalls.length};
+        return deviceResponse?deviceResponse(context):{devices:[{id:device,is_active:activeDevice===device}]};
+      }
+      if(path==="/me/player"&&method==="PUT"){
+        transferCalls.push(body.device_ids[0]);
+        if(transferResponse)await transferResponse(body,transferCalls.length);
+        activeDevice=body.device_ids[0];
+        return null;
+      }
       if(path.startsWith("/me/player/play")){
         calls.push(body.uris[0]);if(failPlay){failPlay=false;throw Object.assign(Error("Playback restricted"),{code:"SPOTIFY_PLAYBACK_FORBIDDEN"});}
+        if(playRequest)await playRequest({uri:body.uris[0],device:path.split("device_id=")[1],attempt:calls.length,instances:instances.length,activeDevice,sdk:currentSdk});
+        activeDevice=path.split("device_id=")[1];
         const nextState={paused:false,position:0,duration:180000,track_window:{current_track:{uri:body.uris[0]}}};
         playState=playbackResponse?playbackResponse(body.uris[0],nextState,calls.length,playState):nextState;
         currentSdk.emit("player_state_changed",playState);return null;
@@ -182,9 +195,9 @@ async function suite(files) {
       async pause(){if(playState){playState={...playState,paused:true};this.emit("player_state_changed",playState);}}
       async resume(){if(playState){playState={...playState,paused:false};this.emit("player_state_changed",playState);}}
     }}};
-    const env={...ui,window,localStorage,sessionStorage,document:ui.document,Date:SessionDate,setTimeout:(fn,ms)=>{const h={active:true};if(ms===18000&&blockReady||ms<1000)Promise.resolve().then(()=>{if(h.active){clock+=ms;fn();}});return h;},clearTimeout:h=>{if(h)h.active=false;},setInterval:()=>1,clearInterval:()=>{}};
+    const env={...ui,window,localStorage,sessionStorage,document:ui.document,Date:SessionDate,setTimeout:(fn,ms)=>{const h={active:true};if(ms===18000&&blockReady||ms<=1000)Promise.resolve().then(()=>{if(h.active){clock+=ms;fn();}});return h;},clearTimeout:h=>{if(h)h.active=false;},setInterval:()=>1,clearInterval:()=>{}};
     new Function(...Object.keys(env),files["session.js"])(...Object.values(env));
-    return {...ui,localStorage,sessionStorage,calls,instances,apiCalls,failNext(){failPlay=true;},unblock(){blockReady=false;},sdk:()=>currentSdk,redirect:()=>redirect,played:()=>JSON.parse(localStorage.getItem(historyKey)||"[]"),recent:()=>JSON.parse(localStorage.getItem(recentKey)||"[]")};
+    return {...ui,localStorage,sessionStorage,calls,instances,apiCalls,transferCalls,failNext(){failPlay=true;},unblock(){blockReady=false;},sdk:()=>currentSdk,redirect:()=>redirect,played:()=>JSON.parse(localStorage.getItem(historyKey)||"[]"),recent:()=>JSON.parse(localStorage.getItem(recentKey)||"[]")};
   }
   await test("Player init, failed play retries same song, double-next, reconnect and history",async()=>{
     const h=session();await flush();
@@ -196,6 +209,79 @@ async function suite(files) {
     const last=h.calls.at(-1);h.sdk().emit("not_ready");await flush();ok(h.$("#nextButton").disabled,"disconnected next allowed");ok(!h.$("#retryPlayer").hidden,"retry missing");
     await h.$("#retryPlayer").fire();await flush();equal(h.instances.length,2,"player not replaced");ok(!h.$("#pauseButton").disabled,"resume unavailable");
     await h.$("#pauseButton").fire();await flush();equal(h.calls.at(-1),last,"resume changed song");equal(h.played().length,2,"resume changed unique history");equal(h.recent().length,2,"resume counted as new song");
+  });
+  const missingDevice=()=>Object.assign(Error("Het Spotify-afspeelapparaat is niet beschikbaar."),{code:"SPOTIFY_DEVICE_UNAVAILABLE"});
+  await test("Next recovers a delayed device registration and transfer before playing the same pending track",async()=>{
+    let checksAfterTransfer=0;
+    const h=session({
+      playRequest:({attempt})=>{if(attempt===2)throw missingDevice();},
+      deviceResponse:({device,checks,transfers})=>({devices:[
+        {id:"other-device",is_active:true},
+        ...(checks<3?[]:[{id:device,is_active:transfers>0&&++checksAfterTransfer>=3}])
+      ]})
+    });
+    await flush();await h.$("#startPlayback").fire();await flush();
+    await h.$("#nextButton").fire();await flush();
+    equal(h.calls.length,3,"wrong playback retries");
+    equal(h.calls[1],h.calls[2],"device repair changed pending song");
+    equal(h.transferCalls.join(","),"device-1","did not transfer exclusively to this browser");
+    equal(h.instances.length,1,"unnecessary SDK recreation");
+    ok(checksAfterTransfer>=3,"play was not gated on active device");
+    equal(h.played().length,2,"history lost or duplicated");
+    ok(h.$("#retryPlayer").hidden,"misleading reconnect prompt");
+    ok(!h.$("#revealButton").disabled,"cannot reveal recovered playback");
+  });
+  await test("A device that still returns 404 is replaced once and the pending recording is retried",async()=>{
+    const h=session({playRequest:({attempt,instances})=>{if(attempt>1&&instances===1)throw missingDevice();}});
+    await flush();await h.$("#startPlayback").fire();await flush();
+    await h.$("#nextButton").fire();await flush();
+    equal(h.instances.length,2,"SDK was not replaced exactly once");
+    equal(h.calls.length,4,"wrong number of attempts");
+    equal(new Set(h.calls.slice(1)).size,1,"recovery skipped pending recording");
+    equal(h.transferCalls.join(","),"device-2","wrong transfer device");
+    equal(h.played().length,2,"history mismatch");
+    ok(h.$("#retryPlayer").hidden,"retry remains visible");
+  });
+  await test("A disconnected device is not reported as reconnected until Spotify lists the new browser ID",async()=>{
+    let registered=false;
+    const h=session({deviceResponse:({device})=>({devices:registered?[{id:device,is_active:false}]:[{id:"other-device",is_active:true}]})});
+    await flush();await h.$("#startPlayback").fire();await flush();
+    h.sdk().emit("not_ready");await flush();
+    await h.$("#retryPlayer").fire();await flush();
+    ok(!h.$("#retryPlayer").hidden,"false successful reconnect");
+    ok(h.$("#nextButton").disabled,"next enabled on unregistered device");
+    equal(h.transferCalls.length,0,"manual registration check transferred playback");
+    equal(h.played().length,1,"failed reconnect changed history");
+    registered=true;
+    await h.$("#retryPlayer").fire();await flush();
+    ok(h.$("#retryPlayer").hidden,"registered device not accepted");
+    await h.$("#nextButton").fire();await flush();
+    equal(h.played().length,2,"reconnected next not played");
+  });
+  await test("Persistent device errors stop after bounded recovery and preserve the pending track for a later click",async()=>{
+    let broken=true;
+    const h=session({playRequest:({attempt})=>{if(attempt>1&&broken)throw missingDevice();}});
+    await flush();await h.$("#startPlayback").fire();await flush();
+    await h.$("#nextButton").fire();await flush();
+    equal(h.instances.length,2,"infinite reconnect");
+    equal(h.calls.length,4,"unbounded playback retries");
+    equal(h.played().length,1,"failed playback counted");
+    ok(!h.$("#retryPlayer").hidden,"no repair button");
+    ok(h.$("#nextButton").disabled,"unavailable device still enabled");
+    broken=false;
+    await h.$("#retryPlayer").fire();await flush();
+    await h.$("#nextButton").fire();await flush();
+    equal(h.calls.at(-1),h.calls[1],"reconnect lost pending song");
+    equal(h.played().length,2,"recovered track not counted exactly once");
+  });
+  await test("Device loss during playback request recovers without selecting another device",async()=>{
+    const h=session({playRequest:({attempt,sdk})=>{if(attempt===2){sdk.emit("not_ready");throw missingDevice();}}});
+    await flush();await h.$("#startPlayback").fire();await flush();
+    await h.$("#nextButton").fire();await flush();
+    equal(h.instances.length,2,"device loss not recovered");
+    equal(h.calls[1],h.calls[2],"wrong retry recording");
+    equal(h.transferCalls.join(","),"device-2","wrong device");
+    equal(h.played().length,2,"failed device changed history");
   });
   await test("Track genres stay hidden until reveal and reset on next track",async()=>{
     for(const [genres,expected] of [
@@ -399,6 +485,23 @@ async function suite(files) {
   });
   const albumResponse = t => ({uri:t.spotifyUri,name:t.title,artists:[{name:t.artist}],album:{id:t.title,images:[]},duration_ms:180000,external_ids:{isrc:"ISRC_"+t.title}});
   const aliasUri = uri => "spotify:track:"+uri.slice(14,15).toLowerCase().repeat(22);
+  await test("Verified Top 2000 recordings in Alles resume after a failed transfer without changing title or history",async()=>{
+    const h=session({selected:["alles"],catalog:verifiedCatalog,
+      playRequest:({attempt})=>{if(attempt===2)throw missingDevice();},
+      deviceResponse:({device,activeDevice,instances})=>({devices:[{id:device,is_active:instances===1?false:activeDevice===device}]}),
+      transferResponse:(_,attempt)=>{if(attempt===1)throw missingDevice();}
+    });
+    await flush();await h.$("#startPlayback").fire();await flush();
+    await h.$("#nextButton").fire();await flush();
+    equal(h.instances.length,2,"failed transfer did not recreate browser");
+    equal(h.calls[1],h.calls[2],"verified recording changed");
+    equal(h.transferCalls.join(","),"device-1,device-2","transfer targeted wrong device");
+    equal(h.played().length,2,"verified history wrong after recovery");
+    const t=verifiedCatalog.find(t=>t.spotifyUri===h.calls.at(-1));
+    await h.$("#revealButton").fire();await flush();
+    equal(h.$("#trackTitle").textContent,t.top2000Title,"wrong verified title after recovery");
+    equal(h.$("#trackGenres").textContent,"Genre: Top 2000","unexpected rank in Alles");
+  });
   await test("Top 2000 next accepts proven Spotify aliases, reveals the right answer and continues without duplicates",async()=>{
     const h=session({selected:["top2000"],catalog:verifiedCatalog,
       trackResponse:(uri,r)=>{
@@ -630,7 +733,7 @@ async function suite(files) {
   await test("The Animals title aliases merge all three genres and respect existing history, including Alles",async()=>{
     const animals=realCatalog.find(t=>t.top2000Rank===161);
     equal(realCatalog.filter(t=>t.artist==="The Animals"&&/house of the rising sun/i.test(t.title)).length,1,"Animals duplicate survived");
-    equal(animals.genres.length,3,"Animals lost a genre");
+    equal([...animals.genres].sort().join(","),"bluesjazzswing,rock,top2000","Animals lost a genre");
     const oldKeys=["house of the rising sun\u0000the animals","the house of the rising sun\u0000the animals"];
     const before=homeAPI(realCatalog,[]);
     for(const history of [[oldKeys[0]],[oldKeys[1]],oldKeys]){

@@ -954,22 +954,48 @@
     }
     throw playerError('Spotify heeft het nummer niet bevestigd.','SPOTIFY_PLAYBACK_NOT_STARTED');
   }
+  // De SDK-ready gebeurtenis bevestigt alleen de SDK-verbinding. Spotify
+  // Connect kan het apparaat nog niet kennen of het oude ID kwijt zijn.
+  // Controleer uitsluitend het ID van deze browser, nooit andere apparaten.
+  async function waitForBrowserDevice(requireActive = false) {
+    ensureReady();
+    const epoch = playerGeneration, device = browserDeviceId;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      ensureReady();
+      if (epoch !== playerGeneration || device !== browserDeviceId) break;
+      try {
+        const response = await window.SpotifyApp.request('/me/player/devices');
+        ensureReady();
+        if (epoch !== playerGeneration || device !== browserDeviceId) break;
+        const match = response?.devices?.find(item => item.id === device && !item.is_restricted);
+        if (match && (!requireActive || match.is_active)) return match;
+      } catch (error) {
+        if (error.code !== 'SPOTIFY_DEVICE_UNAVAILABLE') throw error;
+      }
+      if (attempt < 4) await wait(250 * (attempt + 1));
+    }
+    throw playerError(requireActive
+      ? 'Spotify kon deze browser niet als actief afspeelapparaat bevestigen.'
+      : 'Spotify herkent deze browser nog niet als afspeelapparaat. Sluit eventuele andere Muziekmix-tabbladen en probeer opnieuw.',
+      'SPOTIFY_DEVICE_UNAVAILABLE');
+  }
+  async function activateBrowserDevice() {
+    const device = await waitForBrowserDevice();
+    if (!device.is_active) {
+      // Volg de transfer niet direct met play: Spotify verwerkt Player API
+      // opdrachten niet gegarandeerd in volgorde. Wacht op bevestiging.
+      await window.SpotifyApp.request('/me/player','PUT',{device_ids:[device.id],play:false});
+      await waitForBrowserDevice(true);
+    }
+    await wait(250);
+    ensureReady();
+    if (browserDeviceId !== device.id) throw playerError('Het Spotify-apparaat is gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
+  }
   async function requestTrackPlayback(uri,position) {
     ensureReady();
     const device = browserDeviceId;
     const body = {uris:[uri],...(Number.isFinite(position) ? {position_ms:Math.max(0,Math.floor(position))} : {})};
-    try {
-      await window.SpotifyApp.request('/me/player/play?device_id='+encodeURIComponent(device),'PUT',body);
-    } catch(error) {
-      // Only a missing device warrants an explicit transfer. It is performed
-      // after the user's activation, never during initial page load.
-      if (error.code !== 'SPOTIFY_DEVICE_UNAVAILABLE' || !playerReady || browserDeviceId !== device) throw error;
-      await window.SpotifyApp.request('/me/player','PUT',{device_ids:[device],play:false});
-      await wait(350);
-      ensureReady();
-      if(browserDeviceId!==device) throw playerError('Het Spotify-apparaat is gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
-      await window.SpotifyApp.request('/me/player/play?device_id='+encodeURIComponent(device),'PUT',body);
-    }
+    await window.SpotifyApp.request('/me/player/play?device_id='+encodeURIComponent(device),'PUT',body);
   }
   async function activatePlayer() {
     ensureReady();
@@ -977,15 +1003,41 @@
     await bounded(player.activateElement(),'De browser kon afspelen niet activeren.');
   }
   async function startTrack(track,position) {
-    ensureReady();
-    const epoch = playerGeneration;
-    observedPlayerState = null;
-    await requestTrackPlayback(track.uri,position);
-    ensureReady();
-    if (epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
-    // Wait until the target is actually audible; only resume that track.
-    await waitForTrack(track);
-    if (epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
+    // De normale route heeft geen extra netwerkverzoeken. Alleen bij een
+    // apparaatfout proberen we het huidige ID en hoogstens één nieuwe SDK.
+    const playAndConfirm = async () => {
+      ensureReady();
+      const epoch = playerGeneration;
+      observedPlayerState = null;
+      await requestTrackPlayback(track.uri,position);
+      ensureReady();
+      if (epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
+      await waitForTrack(track);
+      if (epoch!==playerGeneration || sessionLeaving) throw playerError('De speler is ondertussen gewijzigd.','SPOTIFY_DEVICE_UNAVAILABLE');
+    };
+    try {
+      await playAndConfirm();
+      return;
+    } catch (error) {
+      if (error.code !== 'SPOTIFY_DEVICE_UNAVAILABLE' || sessionLeaving) throw error;
+    }
+    setStatus('Spotify-verbinding herstellen…','We controleren het afspeelapparaat van deze browser.');
+    try {
+      // Een nog geldige SDK kan een vertraagde Connect-registratie hebben.
+      await activateBrowserDevice();
+      await playAndConfirm();
+      return;
+    } catch (error) {
+      if (error.code !== 'SPOTIFY_DEVICE_UNAVAILABLE' || sessionLeaving) throw error;
+    }
+    // Als het oude ID ook na herstel niet werkt, bouw dan maximaal één
+    // nieuwe SDK-verbinding op. De beoogde opname blijft dezelfde.
+    await initialisePlayer();
+    if (sessionLeaving) return;
+    await activatePlayer();
+    await activateBrowserDevice();
+    if (sessionLeaving) return;
+    await playAndConfirm();
   }
   async function playPending() {
     await activatePlayer();
@@ -1017,6 +1069,7 @@
       try { await bounded(player.pause(), 'Spotify kon niet pauzeren.', 2000); } catch (_) {}
       throw playerError('Spotify kon de juiste opname niet bevestigen. Dit nummer telt niet mee als afgespeeld.','SPOTIFY_TRACK_UNCONFIRMED');
     }
+    if (sessionLeaving) return;
     unconfirmedTransition = false;
     setError();
     renderTrack(pendingTrack.spotify,pendingTrack.source,false);
@@ -1066,13 +1119,18 @@
     setPauseButton(isPlaying ? 'pause' : 'play',isPlaying ? 'Pauzeer' : 'Verder luisteren');
     setStatus(isPlaying ? 'Sessie actief' : 'Gepauzeerd',isPlaying ? `${used.size} unieke nummers afgespeeld.` : 'Druk op Verder luisteren om te hervatten.',isPlaying);
   }
-  async function preparePlayer() {
+  async function preparePlayer(verifyDevice = false) {
     $('#retryPlayer').hidden = true;
     setStatus('Sessie voorbereiden…','Spotify wordt verbonden.');
     if (!currentTrack && !pendingTrack) await prepareTrack();
     await initialisePlayer();
     if (sessionLeaving) return;
     ensureReady();
+    if (verifyDevice) {
+      setStatus('Spotify-apparaat controleren…','We wachten tot Spotify deze browser herkent.');
+      await waitForBrowserDevice();
+      if (sessionLeaving) return;
+    }
     if (!currentTrack) {
       $('#trackTitle').textContent = 'Klaar om af te spelen';
       $('#trackArtist').textContent = 'Tik op de playknop';
@@ -1090,7 +1148,7 @@
     window.location.assign('index.html');
   }
   function requestSessionExit() { if (!used.size) { leaveSession(); return; } const dialog = $('#exitDialog'); if (typeof dialog.showModal === 'function') dialog.showModal(); else if (window.confirm('Weet je zeker dat je deze sessie wilt verlaten?')) leaveSession(); }
-  $('#revealButton').addEventListener('click', () => { if (!currentTrack || actionInProgress || unconfirmedTransition) return; const hasArtwork = $('#albumArt').dataset.available === 'true'; $('#albumArt').hidden = !hasArtwork; $('#albumFallback').hidden = hasArtwork; $('.player-card').classList.remove('track-concealed'); $('#revealButton').hidden = true; $('#trackGenres').hidden = !$('#trackGenres').textContent; }); $('#retryPlayer').addEventListener('click',()=>guarded(preparePlayer)); $('#startPlayback').addEventListener('click', () => guarded(playPending)); $('#pauseButton').addEventListener('click', () => guarded(togglePause)); $('#nextButton').addEventListener('click', () => guarded(nextTrackFromButton)); $('.back-button').addEventListener('click', event => { event.preventDefault(); requestSessionExit(); }); $('#endSession').addEventListener('click', requestSessionExit); $('#cancelExit').addEventListener('click', () => $('#exitDialog').close()); $('#confirmExit').addEventListener('click', leaveSession);
+  $('#revealButton').addEventListener('click', () => { if (!currentTrack || actionInProgress || unconfirmedTransition) return; const hasArtwork = $('#albumArt').dataset.available === 'true'; $('#albumArt').hidden = !hasArtwork; $('#albumFallback').hidden = hasArtwork; $('.player-card').classList.remove('track-concealed'); $('#revealButton').hidden = true; $('#trackGenres').hidden = !$('#trackGenres').textContent; }); $('#retryPlayer').addEventListener('click',()=>guarded(()=>preparePlayer(true))); $('#startPlayback').addEventListener('click', () => guarded(playPending)); $('#pauseButton').addEventListener('click', () => guarded(togglePause)); $('#nextButton').addEventListener('click', () => guarded(nextTrackFromButton)); $('.back-button').addEventListener('click', event => { event.preventDefault(); requestSessionExit(); }); $('#endSession').addEventListener('click', requestSessionExit); $('#cancelExit').addEventListener('click', () => $('#exitDialog').close()); $('#confirmExit').addEventListener('click', leaveSession);
   (async()=>{
     if (!selectedGenres.length || !window.SpotifyApp.hasSession() || !window.SpotifyApp.hasRequiredScopes()) { window.location.replace('index.html'); return; }
     $('#sessionTitle').innerHTML = `${sessionGenreLabel()}<span>.</span>`;

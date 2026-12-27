@@ -399,7 +399,7 @@
 
     sessionStorage.setItem('muziekmix.session.genres', JSON.stringify(selectedGenres));
     sessionStorage.removeItem('muziekmix.session.genre');
-    window.location.assign('session.html?v=preload-history-1');
+    window.location.assign('session.html?v=device-recovery-2');
   }));
 
   (async () => {
